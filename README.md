@@ -1,273 +1,239 @@
-## Course proposal explorer
+# San Diego CityLens
 
-The [District 1 Service Request Explorer](COURSE_EXPLORER.md) and the existing LangGraph Agent now share one FastAPI application and the existing PostgreSQL/PostGIS database. On Windows, start with `.\.venv\Scripts\python.exe -m backend.scripts.serve --port 8000` after configuring the existing database reader in `.env`. Open <http://127.0.0.1:8000/> for the map and embedded Agent. See [architecture, field mapping, verification and Windows setup](EXPLORER_AGENT_INTEGRATION.md). The runtime no longer uses the legacy SQLite cache.
+**An evidence-grounded neighborhood intelligence platform for rental decisions.**
 
-Service requests carry a main/subcategory classification (`backend/category_mapping.csv`), and the Map Explorer has an analytical dashboard below the map. Apply the additive migration and backfill once with `python -m backend.db migrate` (safe to repeat; imports classify new rows automatically). See the [Explorer integration report](docs/EXPLORER_INTEGRATION_REPORT.md).
+CityLens helps prospective renters and residents explore public service requests and historical traffic collisions near candidate homes in San Diego. It combines an interactive District 1 Service Request Explorer with a natural-language AI Agent. Instead of inventing neighborhood scores, the system retrieves public records, computes statistics through PostgreSQL/PostGIS, and exposes evidence and limitations.
 
-Development Status
+## Features
 
-# Phase 1 — Reliable Location Intelligence
+- Interactive map with viewport-based loading, clustering, category and date filters, and paginated records.
+- Analytical dashboard with summary metrics, monthly trends, category distributions, heatmaps and community comparisons.
+- Hierarchical service-request classification: 9 main categories and 66 subcategories.
+- Natural-language location investigations and two-location comparisons with explicit geographic and temporal scope.
+- Address confirmation, Census/SanGIS geocoding and optional Google Places discovery.
+- Evidence inspection, reproducible SQL-backed calculations, and optional persistent conversation history.
 
-**Status:** In Progress | November 2026
+The current implementation focuses on service requests and traffic collisions. Transit, development approvals and broader amenity analysis remain future extensions.
 
-Phase 1 transforms San Diego CityLens from a proof-of-concept AI agent into a location-aware analytical system capable of answering multi-step questions about neighborhoods using real public datasets.
-
-### P1.1 — Data Reliability & Enrichment
-- Implemented service-request aggregation by category and status, alongside dataset metadata tools for Get It Done and Traffic Collisions.
-- Developed Census batch geocoding and SanGIS-assisted validation, achieving approximately 86.7% coordinate coverage across 78,494 collision records.
-- Preserved source provenance, approximate-location precision, and data coverage limitations.
-
-### P1.2 — Location Resolution & Query Enhancement
-- Added natural-language address extraction, geocoding, and location confirmation workflows.
-- Enabled comparisons between two locations using shared spatial, temporal, and category filters.
-- Improved handling of ambiguous, unmatched, and unsupported location inputs.
-
-### P1.3 — Agent Reasoning & Session Memory
-- Extended the LangGraph agent with persistent conversation state for contextual follow-up questions.
-- Integrated deterministic execution-plan validation, read-only SQL tools, and evidence-grounded responses.
-- Supported category-specific service-request analysis and multi-turn location comparisons.
-
-### P1.4 — Evaluation & Deployment
-- Developed automated tests for database operations, geocoding, tool execution, and validation logic.
-- Verified analytical results against independent SQL queries.
-- Continuing end-to-end evaluation with real LLM interactions, evidence verification, and deployment readiness checks.
-
-### Next Steps
-- Complete systematic end-to-end evaluation.
-- Deploy the backend and PostgreSQL/PostGIS database to a cloud environment.
-- Expand location intelligence with additional datasets and neighborhood comparison capabilities.
-  
-Phase 0 — Functional Prototype
-
-The initial data infrastructure and evidence-grounded AI agent are implemented, including spatial database queries, structured agent planning, deterministic verification, location comparisons, and a local evaluation interface.
-
-Current development focuses on expanding analytical capabilities, improving data coverage, and evaluating agent reliability.
-
-See AGENT.md for implementation details.
-
-#San Diego CityLens — An Agentic Neighborhood Intelligence Platform
-
-### Know Before You Move. Stay Informed After.
-
-**An agentic neighborhood intelligence platform for evidence-based rental decisions.**
-
-> **Project status: Design / pre-implementation.** This repository currently describes the intended product, public data sources, and evaluation plan. Features below are **planned**, not claims of a working deployment. Implementation progress will be tracked in the roadmap.
-
-## Overview
-
-Choosing where to live involves more than rent and apartment photos. Prospective renters often have to jump between transit maps, local government portals, development records, and neighborhood information to understand what living at a particular address might actually be like.
-
-**CityLens** aims to turn that fragmented research into a single, personalized investigation. Users provide **candidate addresses** and their priorities; CityLens investigates a **pre-collected, maintained collection of public datasets**, compares the addresses, and returns a source-linked neighborhood report.
-
-**Users do not need to upload CSVs or supply their own datasets.** This is a location-aware consumer product, not a general-purpose data analysis chatbot.
-
-### Who is it for?
-
-- **Prospective renters and people relocating:** Compare housing options beyond listing price and apartment amenities.
-- **Students and car-free residents:** Prioritize transit access, commutes, walkable amenities, and practical day-to-day needs.
-- **Current residents (future scope):** Follow relevant neighborhood changes and understand how to report local infrastructure issues.
-
-**Initial geographic scope:** San Diego, California.
-
-## The Problem
-
-A renter considering two apartments might ask:
-
-> "I'm moving to San Diego for graduate school. I don't own a car. Which apartment is more convenient for commuting, buying groceries, and everyday life? Are there any recurring infrastructure complaints or nearby development projects I should know about?"
-
-A search engine returns links. A map shows places. A fixed dashboard shows preselected statistics. None necessarily connects the user's priorities, multiple addresses, historical public records, and the limitations of those records into a coherent, verifiable comparison.
-
-CityLens is designed to help answer **which option fits this user, what evidence supports that conclusion, and what remains uncertain**.
-
-## Planned Product Experience
-
-### 1. Investigate an address
-
-The user enters a San Diego address and selects relevant priorities such as:
-
-- Public transit and commute to a chosen destination
-- Grocery stores and other everyday amenities
-- Publicly reported streetlight, pothole, trash, or other infrastructure issues
-- Historical traffic collision records near relevant roads
-- Nearby development approvals worth checking
-
-The result is an **address-specific neighborhood report**, not a generic neighborhood rating.
-
-### 2. Compare candidate homes
-
-The user submits two or more candidate addresses and describes their trade-offs in natural language:
-
-> "Compare these two apartments for someone without a car who commutes to UCSD. Transit matters most, then grocery access. Flag local issues I should verify in person."
-
-CityLens is intended to:
-
-1. Translate the user's preferences into investigable questions.
-2. Retrieve relevant evidence from prepared datasets.
-3. Compare options using explicit, user-adjustable priorities.
-4. Identify uncertainty, missing coverage, and issues requiring verification.
-5. Produce a structured recommendation with maps, comparisons, and source references.
-
-No universal "best neighborhood" or opaque safety score is assumed.
-
-### 3. Continue asking follow-up questions
-
-Examples:
-
-- "What if I prioritize public transit over nearby shopping?"
-- "Are the streetlight complaints near Option B recent or several years old?"
-- "Does that development record mean construction is happening right now?"
-- "Which findings come from official records, and which are estimates?"
-
-The agent should preserve the relevant address and preference context without inventing missing data.
-
-### Future extensions (not part of the initial MVP)
-
-- **Neighborhood Watch:** Track new public records relevant to a saved area.
-- **Issue Resolution Assistant:** Help residents find the appropriate official reporting channel and follow the public status of an existing case.
-
-## Why an AI Agent?
-
-The central challenge is not generating a single paragraph about a neighborhood. It is **planning and executing a multi-step, evidence-backed investigation** whose steps depend on the user's question and the data found along the way.
-
-For instance, if a user asks whether a location has persistent pothole issues, a useful investigation may:
-
-1. Find nearby Get It Done pothole reports over an appropriate time window.
-2. Distinguish original cases from linked duplicate submissions.
-3. Compare patterns across time periods and nearby areas, with appropriate caveats.
-4. Inspect relevant report statuses and their timestamps.
-5. Decide whether the available evidence is sufficient, then report findings and limitations.
-
-The **planned agent workflow** is:
+## Architecture
 
 ```mermaid
-flowchart TD
-    U[User addresses + priorities] --> P[Understand request and plan investigation]
-    P --> R[Select approved data queries]
-    D[(Maintained public-data store)] --> R
-    R --> A[Analyze and compare evidence]
-    A --> V{Evidence sufficient and valid?}
-    V -- No: refine or report gap --> P
-    V -- Yes --> O[Address report + maps + source references]
-    O --> F[User follow-up / preference update]
-    F --> P
+flowchart LR
+    A[Public CSV data] --> B[Python ingestion and validation]
+    B --> C[(PostgreSQL / PostGIS)]
+    D[Leaflet Map Explorer] --> E[FastAPI]
+    F[Agent chat] --> E
+    E --> G[LangGraph planning and location resolution]
+    G --> H[Validated read-only SQL tools]
+    H --> C
+    C --> E
+    H --> I[Evidence and claim verification]
+    I --> F
 ```
 
-**Key design principle:** Agency should come from adaptive investigative decisions, not from unnecessarily creating many conversational agents. A single orchestrator with specialized, auditable tools may be preferable to a complex multi-agent setup.
+The Explorer and Agent share one FastAPI application and PostgreSQL/PostGIS database. The runtime no longer depends on the legacy SQLite cache. Data ingestion, classification, spatial queries, Agent planning, validation and frontend rendering are implemented in separate modules rather than a single notebook.
 
-## Public Data Sources
+## Installation
 
-The platform will curate and refresh its **own** datasets. The following sources have official public entry points; their integration into CityLens is still planned.
+### Prerequisites
 
-| Source | Potential use | Important caveat |
+- Python 3.13 (development/test environment; consult the dependency manifests for compatibility).
+- Docker Desktop with Docker Compose v2 and a working Linux/WSL2 backend on Windows.
+- Git and a modern browser. Node.js is needed only for separate frontend JavaScript tests.
+- Internet access for dependency installation, public map tiles and any enabled external providers.
+
+The database image is `postgis/postgis:17-3.5` in the Compose configuration. Install Python dependencies from the repository's `backend/requirements.txt` and test dependencies from `backend/requirements-agent-test.txt`; do not install arbitrary latest package versions. The repository manifests are the source of truth for exact versions.
+
+### 1. Clone and install
+
+Commands below use Windows PowerShell and run from the repository root.
+
+```powershell
+git clone https://github.com/JiaqiWang426/SanDiego_CityLens.git
+cd SanDiego_CityLens
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+### 2. Configure the local environment
+
+Edit the root `.env` file using `.env.example` as the template. Never commit real API keys, passwords or connection strings containing credentials. Choose your own local database passwords; no team member's personal credentials are needed for the Explorer or offline tests.
+
+| Variable | Purpose | Required for |
 | --- | --- | --- |
-| [San Diego Get It Done reports](https://data.sandiego.gov/datasets/get-it-done-reports/) | Historical citizen-submitted infrastructure issues and report statuses | A report is not proof that a problem currently exists; `Closed` does **not** imply a completed repair. Linked duplicates and reporting bias matter. |
-| [SDPD traffic collision reports](https://data.sandiego.gov/datasets/traffic-collisions/) | Historical police-recorded collision locations and trends | Not a complete census of all collisions; many property-damage-only events and freeway incidents are outside this source. |
-| [Development approvals](https://data.sandiego.gov/datasets/development-permits/) | Permits and other development-related approvals near a candidate address | Approval or permit status does **not** by itself mean construction is currently occurring. |
-| [San Diego MTS developer data](https://www.sdmts.com/business-center/app-developers) | GTFS route, stop, and scheduled-service information | Static schedules are **not** live vehicle locations or guaranteed trip times. |
-| [OpenStreetMap](https://www.openstreetmap.org/copyright) (potential source) | Nearby grocery stores, parks, and other mapped amenities | Map completeness varies; usage must respect attribution and licensing requirements. |
+| `CITYLENS_DB_PASSWORD` | Local Docker database administrator password | Database startup |
+| `DATABASE_URL` | Administrator/maintenance connection | Database initialization and ingestion |
+| `AGENT_DATABASE_URL` | Restricted database reader | Database-backed Explorer and Agent |
+| `OPENAI_API_KEY` | OpenAI API credential | Live LLM queries only |
+| `OPENAI_MODEL` | Enabled model supporting structured outputs | Live LLM queries only |
+| `SESSION_DATABASE_URL` | Separate session writer | Persistent sessions (optional) |
+| `SESSION_SETUP_DATABASE_URL` | Schema-owner connection for session migration | Optional session setup |
+| `GOOGLE_PLACES_API_KEY` | Server-side Places discovery | Optional POI discovery |
+| `GOOGLE_MAPS_BROWSER_API_KEY` | Restricted browser Maps credential | Optional Google map picker |
+| `GOOGLE_MAPS_MAP_ID` | Google map configuration | Optional Google map picker |
+| `GOOGLE_MAPS_API_KEY` | Separately gated evaluation credential | Optional historical provider experiments |
 
-The initial release should prioritize data whose coverage, update process, and geographic relevance have been validated. Additional public sources should be added only if they improve a real user decision.
+Example local values (replace placeholders; leave unused API variables empty):
 
-### Evidence and freshness
+```dotenv
+CITYLENS_DB_PASSWORD=CHOOSE_LOCAL_ADMIN_PASSWORD
+DATABASE_URL=postgresql://citylens:URL_ENCODED_ADMIN_PASSWORD@127.0.0.1:54329/citylens
+AGENT_DATABASE_URL=postgresql://citylens_agent:URL_ENCODED_READER_PASSWORD@127.0.0.1:54329/citylens
+OPENAI_API_KEY=
+OPENAI_MODEL=
+SESSION_DATABASE_URL=
+SESSION_SETUP_DATABASE_URL=
+GOOGLE_PLACES_API_KEY=
+GOOGLE_MAPS_BROWSER_API_KEY=
+GOOGLE_MAPS_MAP_ID=
+GOOGLE_MAPS_API_KEY=
+```
 
-Every data-backed statement should include, where feasible:
+URL-encode special characters in connection-string passwords. Values in `.env` override shell variables, including empty values. Administrator credentials must not be used as the Agent reader or session writer. For live evaluation, reviewers may use their own API credentials or arrange temporary project-scoped credentials privately with the team through an approved course channel.
 
-- The source dataset and direct reference or record identifier
-- The geographic area and search radius used
-- The time window of the query
-- The timestamp of the latest successful dataset refresh
-- Important methodological limitations and missing data
+### 3. Start and initialize the database
 
-This is essential because **data availability and record dates are not the same as actual on-the-ground conditions**.
+```powershell
+docker compose up -d --wait
+.\.venv\Scripts\python.exe backend/db.py init
+```
 
-## Proposed System Boundaries
+Place the source snapshots in the following paths if they are not already included in the checkout:
 
-This repository is intended to separate two responsibilities:
+```text
+backend/Raw Data/Get it done/get_it_done_requests_CD1_datasd.csv
+backend/Raw Data/Traffic collision/pd_collisions_datasd.csv
+```
 
-**Offline / scheduled data preparation**
+See the official sources below and [backend setup documentation](backend/README.md) for dataset preparation. Use the same snapshots as the submitted evaluation to reproduce exact counts; a newer download can produce different results.
 
-- Download or retrieve authorized public datasets.
-- Normalize source schemas and geographic references.
-- Deduplicate records where the source provides explicit duplicate relationships.
-- Track source provenance, freshness, and ingestion errors.
-- Precompute selected geographic and temporal aggregates where useful.
+```powershell
+.\.venv\Scripts\python.exe backend/db.py load "backend/Raw Data/Get it done/get_it_done_requests_CD1_datasd.csv"
+.\.venv\Scripts\python.exe -m backend.db migrate
+```
 
-**On-demand user investigations**
+For collision ingestion and historical geocoding, follow [the collision documentation](backend/TRAFFIC_COLLISIONS.md) and [backend setup](backend/README.md). A raw collision import alone does not recreate the historically geocoded dataset. To reproduce the submitted collision counts, use the matching prepared database snapshot if supplied, or replay the documented geocoding workflow. Do not interpret unlocated records as zero collisions.
 
-- Resolve user-provided addresses and preferences.
-- Plan a bounded sequence of approved data lookups and analytical operations.
-- Validate tool outputs and calculations before making claims.
-- Construct address comparisons using evidence, not unsupported assumptions.
-- Present maps, findings, uncertainty, and reproducible source references.
+### 4. Configure a restricted database reader
 
-The agent should use **read-only, bounded tools** against the prepared data rather than executing unrestricted code or arbitrary SQL. The exact implementation stack is not finalized.
+On a fresh local database, review and apply the reader grants:
 
-## MVP Scope
+```powershell
+Get-Content -Raw backend/sql/setup_agent_reader.sql | docker compose exec -T db psql -X -U citylens -d citylens -v ON_ERROR_STOP=1
+docker compose exec db psql -X -U citylens -d citylens
+```
 
-The first usable version is intentionally narrow:
+In the interactive `psql` session (only create the login if absent):
 
-1. **San Diego only**, with user-supplied candidate addresses (not uploaded datasets).
-2. **Single-address investigation** plus **two-address comparison**.
-3. An initial set of validated public data domains: service requests, collisions, transit schedules, and development approvals; amenity coverage will be added after data-source validation.
-4. Natural-language priorities, a structured investigation plan, and source-linked findings.
-5. Honest uncertainty: no invented commute ETAs, live conditions, repair completion dates, or explanations of causality.
+```sql
+CREATE ROLE citylens_agent LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+\password citylens_agent
+GRANT citylens_agent_reader TO citylens_agent;
+\q
+```
 
-### Out of scope for MVP
+Set `AGENT_DATABASE_URL` in `.env` using the password just chosen. See [reader permissions and verification](backend/AUDIT_FIXES.md). If using an existing database, inspect existing roles and grants before changing them.
 
-- Apartment listing aggregation, booking, or lease transactions
-- Guaranteed rental prices or unit availability
-- Crime/safety rankings or demographic-based neighborhood scoring
-- Real-time transit arrival guarantees
-- Automatic submission of city complaints
-- Claims that public report counts measure the true number of physical problems
+### 5. Run the application
 
-## Evaluation Plan
+```powershell
+.\.venv\Scripts\python.exe -m backend.scripts.serve --port 8000
+```
 
-A useful agent must be more than visually convincing. Evaluation will use a curated set of address-investigation tasks with known source evidence and, when applicable, reference calculations.
+Open <http://127.0.0.1:8000/> for the unified Explorer and Agent, or <http://127.0.0.1:8000/agent> for the Agent workspace.
 
-| Dimension | What to measure |
+- **Explorer:** select a date range and category, zoom the map and inspect the dashboard and records. No OpenAI key is needed for deterministic Explorer analysis.
+- **Live Agent:** set `OPENAI_API_KEY` and `OPENAI_MODEL` before starting the server. Ask a location-specific question, confirm the interpreted scope if requested, and inspect its evidence.
+- **Persistent sessions:** follow [P1.3 setup](backend/P1_3.md) to create the separate writer and run `python -m backend.scripts.setup_sessions` with the appropriate migration credentials. Do not use the administrator as the runtime writer.
+- **Optional Places discovery:** configure the relevant Google variables only if testing this feature. Provider availability and billing are external dependencies.
+
+Stop the database without deleting its persistent volume using `docker compose stop`.
+
+## Example usage
+
+- Explore pothole and streetlight reports during a selected period in District 1.
+- Count service requests within 400 meters of a specified street address during March 2026.
+- Compare historical collision counts around two confirmed addresses using the same radius and time window.
+
+For Agent answers, inspect resolved locations, date range, radius, filters, executed tools and evidence. Confirm that the requested scope matches the analysis. Explorer filters and Agent scope are independent unless explicitly linked by the interface.
+
+## Testing
+
+Install the test dependencies and run the suites from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-agent-test.txt
+.\.venv\Scripts\python.exe -m pytest backend/agent_tests backend/explorer_tests -q
+```
+
+For isolated real PostgreSQL/PostGIS integration tests, start Docker and run:
+
+```powershell
+$env:AGENT_TEST_DOCKER = '1'
+.\.venv\Scripts\python.exe -m pytest backend/agent_tests backend/explorer_tests -q
+Remove-Item Env:AGENT_TEST_DOCKER
+```
+
+The isolated test fixture uses a separate temporary database (port 54331), not the development database on port 54329. Browser-gated tests may require Microsoft Edge. Mock-model tests do not require paid API calls. See [Testing and Validation](docs/TESTING.md) for exact test results, limitations, and CI evidence status.
+
+## Validation results
+
+| Measure | Recorded result |
 | --- | --- |
-| **Task completion** | Did the system answer every relevant part of the user's request? |
-| **Evidence grounding** | Can each factual claim be traced to a source record, query result, or documented calculation? |
-| **Analytical correctness** | Are counts, rates, comparisons, deduplication, and date filters valid? |
-| **Tool reliability** | Are invalid queries detected and recovered from within bounded retries? |
-| **Preference alignment** | Do comparisons respond predictably to changes in user priorities? |
-| **Efficiency** | Latency, number of tool calls, and LLM usage per investigation |
-| **Uncertainty calibration** | Does the system abstain when the underlying data cannot support a conclusion? |
+| Automated Agent/Explorer tests, Nov 29 | 684 passed, 0 skipped with isolated PostGIS and browser tests |
+| Live Explorer API checks against independent SQL | 75/75 matched |
+| Stored service-request classifications | 303,225 matched Python rules |
+| District 1 / 2026 Explorer snapshot | 31,667 records |
+| Historical collision geocoding coverage | 68,068 / 78,494 (86.72%) |
 
-**Proposed baselines:** (1) fixed rule-based dashboard/report and (2) a one-pass LLM summary over retrieved context. No benchmark scores are available yet.
+These are documented development results, not a claim that every final-commit CI check passed. Mock-model test success is not live LLM accuracy; geocoding coverage is not positional accuracy. See the evaluation documents for scope and remaining checks.
 
-## Roadmap
+## M3 submission documentation
 
-- [ ] **Milestone 1 — Data audit:** Verify source coverage, schema, update cadence, licensing, and geographic joins.
-- [ ] **Milestone 2 — Evidence layer:** Build repeatable, testable address-based and time-windowed queries.
-- [ ] **Milestone 3 — First agent:** Support bounded tool selection, multi-step investigations, and source citations.
-- [ ] **Milestone 4 — User-facing MVP:** Ship single-address reports and two-address comparisons.
-- [ ] **Milestone 5 — Reliability:** Add groundedness checks, adversarial cases, error recovery, and benchmarks.
-- [ ] **Milestone 6 — Deployment:** Publish a demo, screenshots, setup instructions, and measured evaluation results.
-- [ ] **Milestone 7 — Extensions:** Explore saved-neighborhood monitoring and reporting assistance.
+| Evaluation criterion | Evidence |
+| --- | --- |
+| Specification compliance (8 points) | [Specification Validation](docs/SPEC_VALIDATION.md) |
+| Tests and validation (8 points) | [Testing and Validation](docs/TESTING.md) |
+| Scaling (5 points) | [Scaling and Performance](docs/SCALING.md) |
+| Code and repository (4 points) | This README, dependency manifests and modular source code |
+| Report (3 points) | Final report submitted separately |
+| Agent-use log (2 points) | [Agent-Use Log](AGENT_USE_LOG.md) |
 
-## Responsible Use and Limitations
+Additional technical references: [Explorer integration](docs/EXPLORER_INTEGRATION_REPORT.md), [Agent implementation](backend/AGENT.md), [Agent evaluation](backend/EVALUATION.md), [backend setup](backend/README.md).
 
-CityLens is a **decision-support tool**, not an authoritative assessment of housing quality, individual properties, public safety, or legal compliance.
+## Repository organization
 
-- Do not infer causality from correlations in complaint, collision, or permit records.
-- Avoid penalizing neighborhoods simply because residents report issues more frequently.
-- Keep original reports distinct from explicitly linked duplicate submissions; document counting rules.
-- Avoid ranking areas by demographics, protected characteristics, or proxies for them.
-- Explain incomplete geographic coverage, stale data, location imprecision, and missing records.
-- Treat a development approval as an administrative record, not proof of active construction.
-- Treat public transit timetables as schedules, not real-time guarantees.
-- Encourage users to confirm material findings through current official sources and on-site visits before signing a lease.
+```text
+SanDiego_CityLens/
+├── README.md
+├── AGENT_USE_LOG.md
+├── .env.example
+├── docs/                      # M3 validation and technical reports
+├── backend/
+│   ├── main.py                 # FastAPI entry point
+│   ├── db.py                   # Initialization and ingestion
+│   ├── explorer_store.py       # Explorer database access
+│   ├── category_mapping.csv    # Classification mapping
+│   ├── agent/                  # Planning, location resolution, tools, evidence
+│   ├── sql/                    # Schemas and spatial query functions
+│   ├── scripts/                # Setup and maintenance commands
+│   ├── agent_tests/            # Agent tests
+│   ├── explorer_tests/         # Explorer tests
+│   └── requirements.txt
+└── frontend/                   # Map, dashboard and chat interface
+```
 
-## Current Repository Status
+## Data sources and limitations
 
-This README is the **initial product specification**, not a claim that the platform has already been built. Code, screenshots, a live demo, and performance metrics will be added as milestones are completed.
+| Source | Use and limitation |
+| --- | --- |
+| [San Diego Get It Done reports](https://data.sandiego.gov/datasets/get-it-done-reports/) | Citizen-reported issues; reporting bias and linked duplicates matter. Closed status does not prove repair. The imported CD1 subset is not verified citywide coverage. |
+| [SDPD traffic collision reports](https://data.sandiego.gov/datasets/traffic-collisions/) | Police-recorded historical collisions; incomplete coverage and approximate block-level locations. |
+| US Census Geocoder and SanGIS | Location resolution and historical geocoding; candidate matches and approximate positions carry uncertainty. |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Basemap with attribution. |
 
-## Data Attribution
-
-City of San Diego open-data records are published by their respective departments. Transit information is provided by San Diego Metropolitan Transit System. If OpenStreetMap data is used, its attribution and licensing requirements will be followed. Data-source terms and download permissions will be checked before redistribution.
-
----
+CityLens is decision support, not a safety rating or authoritative property assessment. Public-record counts do not establish actual current conditions, causation, or the true number of physical issues. Missing coordinates are excluded from spatial queries; missing coverage must not be reported as a confirmed zero. Users should verify important findings independently before making housing decisions.
 
 **CityLens — Know Before You Move. Stay Informed After.**
