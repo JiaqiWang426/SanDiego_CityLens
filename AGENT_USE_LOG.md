@@ -20,12 +20,6 @@
 - **How we discovered it:** We manually compared the agent's response with the map and the SQL-based count. The inconsistency was visible during end-to-end testing, even though the individual components appeared to function.
 - **Follow-up:** We identified the need to align the map and statistical query scopes, including spatial boundaries, date filters, dataset selection, and aggregation behavior. The case demonstrated that validating an API response alone is insufficient; the corresponding UI state must also be checked. Final resolution should be supported by a regression test or a documented end-to-end check.
 
-### Case 2: Incomplete location-resolution workflow
-
-- **Task:** Support natural-language place names in addition to street addresses.
-- **Problem:** A query about service requests near Bastyr University in San Diego produced a location clarification response that claimed possible Google Places matches were found, but displayed no selectable candidates and did not proceed to analysis.
-- **How we discovered it:** We manually submitted a realistic place-name query and inspected the response and location-selection interface. The response described a workflow that the interface did not actually complete.
-- **Follow-up:** We specified that location candidates must be surfaced to the user and that confirmed locations must be passed explicitly to the spatial analysis workflow, subject to the project's location-source constraints. This case motivated checking the complete tool-call and user-interface workflow rather than judging the generated text alone.
 
 ## 3. Independent validation and human oversight
 
