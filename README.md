@@ -1,3 +1,5 @@
+**For graders:** Please refer to the [`criterion/`](./criterion/) directory for M3 rubric-aligned documentation and supporting evidence, including specification validation, testing, scalability benchmarks, and the AI agent-use log.
+
 # San Diego CityLens
 
 **An evidence-grounded neighborhood intelligence platform for rental decisions.**
