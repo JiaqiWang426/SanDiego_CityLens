@@ -217,12 +217,32 @@ class Agent:
         return state['response']
 
     async def chat(self,turn: ChatTurn, *, session=None) -> ChatResponse:
+        if turn.action=='message':
+            if session is not None:
+                raise ValueError('Persistent sessions route messages in ConversationRunner')
+            from .routing import route
+            previous=self.conversations.pending.get(turn.conversation_id)
+            context=getattr(previous,'query_context',None) or getattr(previous,'viewport_context',None) and {'mode':'viewport'}
+            turn,choice=await route(self,turn,pending=previous,context=context)
+            if choice is not None:
+                return choice
+            operation=turn.operation or {'correct':'correction','clarify':'clarification'}[turn.action]
+            reply=await self._chat(turn)
+            reply.operation=operation
+            return reply
+        return await self._chat(turn,session=session)
+
+    async def _chat(self,turn: ChatTurn, *, session=None) -> ChatResponse:
         from .map_analysis import ViewportAnalysis
         process_local=session is None
+        new_query=turn.operation=='new_query'
         previous = session or self.conversations.pending.get(turn.conversation_id)
-        saved = getattr(previous, 'viewport_context', None)
+        # A new independent query never inherits saved map scope or analysis.
+        saved = None if new_query else getattr(previous, 'viewport_context', None)
         if session is None and turn.action in {'ask', 'clarify'}:
             from .map_analysis import requests_viewport
+            if new_query:
+                previous=None
             if previous and previous.stage not in {'complete', 'cancelled'} and requests_viewport(turn.message):
                 from fastapi import HTTPException
                 raise HTTPException(409, 'Confirm, correct or cancel the pending address request first.')
@@ -261,7 +281,10 @@ class Agent:
             session.stage='complete'
             status='error' if response.status=='error' else 'complete'
             message=('The analysis could not be completed and verified. See the diagnostics; no unverified findings are returned.'
-                     if status=='error' else 'Analysis completed for the confirmed, resolved addresses. Numerical findings remain subject to dataset coverage limitations.')
+                     if status=='error' else
+                     # No evidence: say so instead of claiming a completed analysis.
+                     (response.answer or 'No analytical query ran for this request.') if not response.evidence else
+                     'Analysis completed for the confirmed, resolved addresses. Numerical findings remain subject to dataset coverage limitations.')
             session.reply=self.conversations.reply(session,status,message)
             session.reply.result=response
             if process_local and state.get('request') and state.get('plan'):

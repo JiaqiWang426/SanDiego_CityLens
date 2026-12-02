@@ -21,6 +21,11 @@ class Settings:
     independent_poi_url: str | None = None
     independent_poi_attribution: str | None = None
     independent_poi_user_agent: str | None = None
+    # DEVELOPMENT PROTOTYPE ONLY, off by default. Lets a selected Google Places
+    # candidate become an analytical location (its formatted address geocoded by
+    # Census/SanGIS first, Google coordinates as fallback). Requires a Google Maps
+    # Platform usage-rights review before any public deployment.
+    dev_google_places_analysis: bool = False
 
     @classmethod
     def from_env(cls):
@@ -31,6 +36,7 @@ class Settings:
                    independent_poi_url=os.getenv('CITYLENS_INDEPENDENT_SEARCH_URL'),
                    independent_poi_attribution=os.getenv('CITYLENS_INDEPENDENT_SEARCH_ATTRIBUTION'),
                    independent_poi_user_agent=os.getenv('CITYLENS_INDEPENDENT_SEARCH_USER_AGENT'),
+                   dev_google_places_analysis=os.getenv('CITYLENS_DEV_GOOGLE_PLACES_ANALYSIS','').strip().lower() in {'1','true','yes'},
                    session_database_url=os.getenv('SESSION_DATABASE_URL'),
                    openai_api_key=os.getenv('OPENAI_API_KEY'), model=os.getenv('OPENAI_MODEL'),
                    max_tool_calls=int(os.getenv('AGENT_MAX_TOOL_CALLS','6')),

@@ -18,10 +18,31 @@ FINER_INTERVAL = re.compile(
     r'|\bthrough\b|\bthis\s+(?:month|week)\b|月|季度|上半年|下半年', re.I)
 
 
-def explicit_scope(message):
+# Month words that are part of San Diego place names ("Del Mar Heights Rd",
+# "Via De La Mar", "June St", "May Ave") are not time intervals.
+PLACE_MONTH = re.compile(
+    r'\b(?:del|de\s+la|la|el|bel|via)\s+mar\b'
+    r'|\b(?:jan(?:uary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|oct(?:ober)?|dec(?:ember)?)\s+'
+    r'(?:st|street|rd|road|ave|avenue|dr|drive|blvd|boulevard|way|ln|lane|ct|court|pl|place|cir|circle|ter|terrace|'
+    r'heights|vista|mesa|highlands)\b\.?', re.I)
+INTERVAL_WORDS = re.compile(r'\b(?:from|between|since|until|through|during|in|q[1-4]|quarter|past|last)\b|\d{1,2}/\d{1,2}|20\d{2}-\d', re.I)
+
+
+def _time_text(message, location_quotes=()):
+    """The message without place expressions, so names cannot read as months."""
+    text = message or ''
+    # A quote that itself carries interval words ("Regents Rd from January")
+    # is never masked, so a mis-scoped quote cannot hide a requested interval.
+    safe = {q for q in location_quotes if q and q.strip() and not INTERVAL_WORDS.search(q)}
+    for quote in sorted(safe, key=len, reverse=True):
+        text = text.replace(quote, ' ')
+    return PLACE_MONTH.sub(' ', text)
+
+
+def explicit_scope(message, location_quotes=()):
     matches = re.findall(r'\b(?:in|during|for(?:\s+the\s+year)?|calendar\s+year)\s+(20\d{2})(?![-\d])|(?<!\d)(20\d{2})年', message or '', re.I)
     years = {int(part) for match in matches for part in match if part}
-    if years and FINER_INTERVAL.search(message or ''):
+    if years and FINER_INTERVAL.search(_time_text(message, location_quotes)):
         years = set()
     if len(years) > 1:
         raise ValueError('Multiple calendar years require an explicit analysis interval.')
@@ -30,11 +51,17 @@ def explicit_scope(message):
         year = years.pop()
         interval = TimeRange(start=datetime(year, 1, 1, tzinfo=LA), end=datetime(year+1, 1, 1, tzinfo=LA))
     radii = set()
-    pattern = r'(?:within\s+|radius(?:\s+of)?\s*|半径\s*)([\d,]+(?:\.\d+)?)\s*(kilomet(?:er|re)s?|km|met(?:er|re)s?|miles?|m\b|公里|米)'
-    for value, unit in re.findall(pattern, message or '', re.I):
-        amount = float(value.replace(',', ''))
-        amount *= 1000 if unit.lower().startswith(('kilo', 'km')) or unit == '公里' else 1609.344 if unit.lower().startswith('mile') else 1
-        radii.add(amount)
+    unit = r'(kilomet(?:er|re)s?|km|met(?:er|re)s?|miles?|feet|foot|ft\b|m\b|公里|米)'
+    patterns = (r'(?:within\s+|radius(?:\s+of)?\s*|半径\s*)([\d,]+(?:\.\d+)?)\s*' + unit,
+                # "500 m radius", "500-meter radius", "a 0.5 mile radius"
+                r'(?<![\w.,])([\d,]+(?:\.\d+)?)\s*-?\s*' + unit + r'\s+radius\b')
+    for pattern in patterns:
+        for value, name in re.findall(pattern, message or '', re.I):
+            amount = float(value.replace(',', ''))
+            name = name.lower()
+            amount *= (1000 if name.startswith(('kilo', 'km')) or name == '公里' else
+                       1609.344 if name.startswith('mile') else 0.3048 if name.startswith(('feet', 'foot', 'ft')) else 1)
+            radii.add(round(amount, 3))
     if len(radii) > 1:
         raise ValueError('Conflicting radii require confirmation.')
     radius = next(iter(radii), None)
@@ -43,8 +70,8 @@ def explicit_scope(message):
     return interval, radius
 
 
-def resolve_scope(message, interval=None, radius=800, *, system_defaults=False, reference_time=None):
-    explicit_time, explicit_radius = explicit_scope(message)
+def resolve_scope(message, interval=None, radius=800, *, system_defaults=False, reference_time=None, location_quotes=()):
+    explicit_time, explicit_radius = explicit_scope(message, location_quotes)
     interval = explicit_time or interval
     radius = explicit_radius if explicit_radius is not None else radius
     if interval is None and system_defaults:

@@ -48,6 +48,17 @@ app.include_router(places_router)
 # Resolve the sibling frontend directory independently of the shell's cwd.
 FRONTEND=Path(__file__).resolve().parent.parent/'frontend'
 app.mount('/assets',StaticFiles(directory=FRONTEND),name='assets')
+FRONTEND_PAGES={'/','/agent','/pick-location','/service-notices'}
+
+
+@app.middleware('http')
+async def revalidate_frontend(request,call_next):
+    """Pages and scripts must always revalidate (ETag/Last-Modified), so a
+    browser never runs a stale investigation.js against a newer API."""
+    response=await call_next(request)
+    if request.url.path.startswith('/assets/') or request.url.path in FRONTEND_PAGES:
+        response.headers.setdefault('Cache-Control','no-cache')
+    return response
 
 
 @lru_cache
@@ -114,6 +125,8 @@ def ui_configuration(response:Response):
     return dict(google_maps_browser_api_key=settings.google_maps_browser_api_key or '',
         google_maps_map_id=os.getenv('GOOGLE_MAPS_MAP_ID',''),
         google_places_configured=bool(settings.google_places_api_key),
+        # Development prototype only (off by default): Google Places data may become analysis input.
+        google_places_analysis_dev=bool(settings.google_places_api_key and settings.dev_google_places_analysis),
         independent_search_configured=bool(settings.independent_poi_url and settings.independent_poi_attribution),
         coordinate_policy='Google discovery content is ephemeral. Only independent/user-provided coordinates may enter analysis.')
 
@@ -191,7 +204,7 @@ async def chat(turn: ChatTurn,agent: Agent=Depends(get_agent)) -> ChatResponse:
         session_id=turn.session_id
         if session_id is None and turn.conversation_id and len(turn.conversation_id)==32:
             session_id=turn.conversation_id
-        if session_id or (store and turn.action=='ask' and not turn.conversation_id):
+        if session_id or (store and turn.action in {'ask','message'} and not turn.conversation_id):
             store=get_session_store()
             if session_id is None:
                 session_id=(await store.create())['session_id']

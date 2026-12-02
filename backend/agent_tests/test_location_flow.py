@@ -219,13 +219,29 @@ def test_interactive_census_validation_and_precision(changes,status):
         assert all(c.requires_confirmation for c in result.candidates)==(status=='needs_confirmation')
 
 
-@pytest.mark.parametrize('change',[dict(street_name='Imagined'),dict(direction='N'),dict(street_suffix=None)])
-def test_missing_or_invented_components_cannot_be_silently_added_or_dropped(change):
+@pytest.mark.parametrize('change,field',[(dict(street_name='Imagined'),'street_name'),(dict(street_suffix=None),'street_suffix')])
+def test_missing_or_invented_components_cannot_be_silently_added_or_dropped(change,field):
     async def run():
         invalid=proposal().model_copy(update=change)
         a=agent(interpretation([invalid]))
         reply=await a.chat(ChatTurn(message=QUESTION))
         assert reply.status=='needs_clarification' and not a.tools.calls and not a.conversations.geocoder.calls
+        assert reply.diagnostic_codes[:2]==['location_interpretation_rejected','rejected_stage:address_validation']
+        assert 'rejected_field:locations.A.'+field in reply.diagnostic_codes
+    asyncio.run(run())
+
+
+def test_model_invented_direction_is_dropped_never_used():
+    """The model adding a direction the user never wrote (live: "4106 Sorrento
+    Valley Blvd" -> direction "S") must not reject the question, and must not
+    reach the geocoder: the user's literal street is used."""
+    async def run():
+        invented=proposal().model_copy(update=dict(direction='N'))
+        a=agent(interpretation([invented]))
+        reply=await a.chat(ChatTurn(message=QUESTION))
+        assert reply.status=='needs_confirmation' and not a.tools.calls and not a.conversations.geocoder.calls
+        assert reply.locations[0].direction is None
+        assert 'location_component_dropped:locations.A.direction' in reply.diagnostic_codes
     asyncio.run(run())
 
 

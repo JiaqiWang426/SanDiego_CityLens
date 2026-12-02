@@ -49,3 +49,15 @@
 .chart-tooltip{position:fixed;z-index:2000;pointer-events:none;max-width:240px;background:var(--ink);color:#fff;font-size:10px;line-height:1.45;padding:7px 9px;border-radius:7px;box-shadow:0 6px 20px #14363c33}
 @media(max-width:600px){.chart-card>header{flex-wrap:wrap}.area-control{flex-direction:column;align-items:stretch}.area-actions{justify-content:flex-start}.dashboard .metric-grid{grid-template-columns:1fr 1fr}}
 .dashboard .month-column{align-items:stretch}.month-plot{position:relative;min-height:0}.dashboard .month-bar{position:absolute;bottom:0;left:50%;transform:translateX(-50%)}
+
+/* A superseded location check or a non-analysis reply kept in the history. */
+.retired-check{font-size:.9rem;opacity:.85;white-space:pre-wrap}
+
+/* Google Places results: a text-only panel, kept apart from the Leaflet map. */
+.places-results{border:1px solid #d9dde3;background:#fafbfc;border-radius:10px;padding:12px 14px;margin-top:14px}
+.places-results .place-option p{margin:4px 0}
+.places-results a{font-size:10px;display:inline-block;margin:4px 0}
+.google-attribution{display:block;text-align:right;font:500 11px Roboto,Arial,sans-serif;color:#5e5e5e;margin-top:8px}
+.third-party-attribution{display:block;font-size:9px;color:#777}
+.candidate-attribution{text-align:left;margin-top:2px}
+.dev-notice{font-size:10px;color:#8a4b14;background:#fdf1e2;border-radius:6px;padding:7px 9px}

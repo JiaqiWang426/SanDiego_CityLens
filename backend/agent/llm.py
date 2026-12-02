@@ -9,7 +9,7 @@ from openai import AsyncOpenAI
 from .models import Claim, Composition, Plan, PlanOutput, QueryRequest
 from .settings import Settings
 from .diagnostics import StructuredOutputFailure
-from .location_models import InterpretationOutput,AddressCorrectionOutput
+from .location_models import InterpretationOutput,AddressCorrectionOutput,RouteOutput
 from .session_models import FollowupOutput
 
 PLANNER_PROMPT = '''You are CityLens Phase 1.1's sole planning agent (prompt version 3).
@@ -66,6 +66,7 @@ class LanguageModel(Protocol):
     async def correct_locations(self,message,current) -> AddressCorrectionOutput: ...
     async def followup(self,message,context) -> FollowupOutput: ...
     async def plan_viewport(self,message,context): ...
+    async def classify_turn(self,message,state) -> RouteOutput: ...
 
 
 class ModelNotConfigured(RuntimeError):
@@ -132,6 +133,32 @@ do not silently ignore such a change.''',
     async def followup(self,message,context):
         return await self._parse(PLANNER_PROMPT+FOLLOWUP_PROMPT,
             json.dumps(dict(message=message,validated_context=context)),FollowupOutput)
+
+    async def classify_turn(self,message,state):
+        return await self._parse(ROUTE_PROMPT,json.dumps(dict(message=message,conversation_state=state)),RouteOutput)
+
+
+ROUTE_PROMPT='''
+Classify how the user's latest chat message relates to the current CityLens
+conversation. Do not answer or plan the question. Choose exactly one operation
+from conversation_state.allowed_operations, or "ambiguous".
+- new_query: a complete, independent investigation that names its own
+  location(s), e.g. "Count service requests near 4106 Sorrento Valley Blvd in
+  March 2026" or "What has been reported near Regents La Jolla?". A new complete
+  question about a place is new_query even while an earlier location check is
+  pending or has failed, and even if it repeats the dataset of the earlier one.
+- followup: changes only some constraints of the completed analysis and relies
+  on it for everything else, e.g. "What about only potholes?", "Now within 400
+  meters", "Same thing for 2025", "Only collisions with injuries".
+- correction: fixes, replaces or answers a pending location check, e.g. "A should
+  be 9253 Regents Rd", "I meant Regents Road", or only an address for a location
+  that could not be found.
+- clarification: answers the assistant's pending clarification question.
+- ambiguous: the relation is genuinely unclear.
+evidence_quote: for new_query, the location expression copied verbatim from the
+message (null only for a question about the current map view); for correction,
+the corrected location text copied verbatim; otherwise null.
+target_location_id: A or B for a correction, otherwise null.'''
 
 
 LOCATION_PROMPT='''

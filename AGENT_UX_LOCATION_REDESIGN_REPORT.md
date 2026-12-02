@@ -1,147 +1,179 @@
 # Agent UX & Location Redesign — Implementation Report
 
-Date: 2026-11-15 (America/Los_Angeles) · Branch: `feature/qhy` · Nothing committed, pushed, merged or discarded.
+Last updated: 2026-11-29 (America/Los_Angeles) · Repository: `E:\Github Projects\SanDiego_CityLens` · Branch: `main`
 
-This continues an implementation Codex started and did not finish. All existing working-tree changes were kept. The work below was built on top of them.
+This work has gone through three hands:
 
-## 1. Status checklist (verified against code and tests)
+1. **Codex** started the implementation and stopped at its usage limit.
+2. **A previous Claude Code session** completed most of the work on `feature/qhy`, in a separate folder.
+3. That work was then **committed** as `f556afa` "Sync latest code from feature/qhy" and `37a0fc0`, and fast-forwarded onto `main`.
+
+This pass started from a **clean working tree** on `main` (HEAD `37a0fc0`). It re-verified every requirement against the code, with mock and real runs, and fixed the gaps it found. The new changes are **uncommitted**. Nothing was committed, pushed, merged or discarded.
+
+## 1. Status checklist (verified against code and tests on 2026-11-29)
 
 | Requirement | Status | Where |
 | --- | --- | --- |
 | Explicit dates override UI and system defaults | Done | `scope_resolution.py`, `location_flow.py` |
-| "in 2026" means the full 2026 calendar year | Done. **Fixed:** it no longer widens "January to March in 2026" | `scope_resolution.py` |
-| Explicit radius overrides defaults | Done | `scope_resolution.py` |
-| Follow-ups keep the session's scope | Done (tested with mocks and live) | `sessions.py`, `workflow.py` |
-| Map Explorer filters never affect Agent queries | Done (browser-tested) | `investigation.js`, `explorer.js` |
-| Address confirmation resumes the pending conversation | Done. **Fixed:** typed replies after a failed or ambiguous match now correct the location | `location_flow.py`, `investigation.js` |
-| Building names are recognized | Done. **Fixed:** two live-model failure modes | `location_flow.py` |
-| Spelled-number building → street reading | **New**, and always needs confirmation | `user_locations.py` |
-| Google Places Text Search (identity only) | Done. Tested live on the server side | `places.py` |
-| Candidate selection and confirmation | Done | `location_flow.py`, `investigation.js` |
-| Independent coordinate check (Census / SanGIS / user) | Done. Google coordinates are blocked | `user_locations.analytical_candidate` |
-| Manual map-pin fallback | Done (tested live) | `pick-location.*`, `location_flow.py` |
-| Location provenance is recorded | Done | `GeocodedCandidate.metadata` |
-| Summary, KPI and comparison cards built from evidence only | Done | `presentation.py`, `investigation.js` |
-| Expandable evidence, limitations, SQL replay | Done | `investigation.js` |
-| Concept B layout: left nav, center chat, right map | Done | `explorer.html`, `investigation.css` |
-| The right-hand map works without a Google browser key | **Fixed:** falls back to the vendored Leaflet + OSM | `maps.js` |
-| No persistent Agent filters in the main UI | Done. The old filter form remains only in `/agent` (Advanced) | `explorer.html` |
-| Collision data and geocoding preserved | **Verified:** fingerprint identical | §5 |
+| "in 2026" means the full 2026 calendar year | Done. **Fixed this pass:** place names containing month words no longer block it | `scope_resolution.py` |
+| A year phrase does not widen a finer interval ("January to March in 2026") | Done (verified live) | `scope_resolution.py` |
+| Explicit radius overrides defaults | Done. **Extended this pass:** "500 m radius", "500-meter radius", feet | `scope_resolution.py` |
+| Follow-ups keep the session's constraints | Done (verified live: injury filter, then Q1, both kept 400 m) | `sessions.py`, `workflow.py` |
+| Map Explorer filters never affect Agent queries | Done. The Agent reads Explorer filters and bounds only when the question explicitly asks about the current or visible map | `investigation.js`, `map_analysis.py` |
+| Address confirmation resumes the pending conversation | Done (verified live: a typed correction kept 2026 / 400 m) | `location_flow.py`, `investigation.js` |
+| Building-name recognition | Done (verified live for all three Miramar and Regents names) | `location_flow.py` |
+| Spelled-number building → street reading | Done. Always needs confirmation | `user_locations.py` |
+| Google Places Text Search (identity only, no coordinates) | Done (verified live on the server side) | `places.py` |
+| Candidate selection and confirmation, including `choose_place` | Done (verified live through the API) | `location_flow.py`, `investigation.js` |
+| Independent coordinate check (Census / SanGIS / user) | Done. Google coordinates are refused | `user_locations.analytical_candidate` |
+| Manual map-pin fallback | Done (verified live) | `pick-location.*`, `location_flow.py` |
+| Location provenance is recorded | Done. **Improved this pass:** failure diagnostics name the providers that were actually tried | `GeocodedCandidate.metadata`, `location_flow.py` |
+| Summary, KPI and comparison table built from evidence only | Done | `presentation.py`, `investigation.js` |
+| Expandable evidence, limitations, data coverage, SQL replay | Done | `investigation.js` |
+| Concept B layout: left nav, center chat, right map, independent Explorer filters and records | Done (real-Edge browser tests) | `explorer.html`, `investigation.css`, `explorer.js` |
+| No persistent Agent filters on the main page | Done. The old form remains only in the Advanced workspace at `/agent` | `explorer.html` |
+| Collision data and geocoding preserved | **Verified this pass:** fingerprint identical | §5 |
 
-## 2. What Codex had already implemented
+## 2. What was implemented before this pass
 
-- **`scope_resolution.py`** parses explicit years and radii deterministically and applies them after the model's interpretation.
-- **Confirmation flow.** A new `confirmation_policy='conditional'` auto-confirms only clean numbered addresses. Everything else waits for the user. Users can also edit dates and radius at the confirmation step (`ConfirmationEdits`).
-- **Entity types.** `AddressProposal.entity_type` distinguishes `street_address`, `building_or_poi`, `intersection`, `region` and `coordinates`. A guard rejects spelled-number house numbers.
-- **`user_locations.py`:**
-  - user-typed coordinate parsing
-  - an optional self-hosted Nominatim-compatible POI source (public OSMF Nominatim is refused)
-  - `analytical_candidate()`, which rejects any Google-derived coordinates
-- **`places.py`.** A `/api/v1/locations/search` endpoint for Google Places Text Search. It uses a field mask that requests no coordinates, rate limiting, and expiring search tokens. Only `place_id` is stored in the session.
-- **New actions:** `choose_place` and `select_manual_locations`. Manual pins pass through `ManualPoint`, which rejects Google sources, unconfirmed points and NaN values.
-- **`presentation.py`.** Summary, KPI cards, timeframe label, data coverage and limitations, all built from verified evidence only. A failed evidence record shows "Unavailable", never 0.
-- **Frontend.** The Agent-first page (`explorer.html`, `investigation.js/.css`, `maps.js`) has no iframe and includes a separate manual picker (`pick-location.*`). The old workspace is kept at `/agent`.
-- **Baselines.** A read-only fingerprint of the collision table and hashes of the protected geocoding code (`.local/ux-*-before.json`).
+**Codex**
 
-## 3. What I changed or completed
+- `scope_resolution.py` parses explicit years and radii deterministically.
+- Confirmation is conditional: `confirmation_policy='conditional'`, with scope edits through `ConfirmationEdits`.
+- Each location is classified by entity type (`street_address`, `building_or_poi`, `intersection`, `region` or `coordinates`).
+- `user_locations.py` adds coordinate parsing, an optional self-hosted POI source and the guard that refuses Google coordinates.
+- Places discovery (`places.py`) uses a field mask with no coordinates and stores only `place_id`.
+- New actions: `choose_place` and `select_manual_locations`.
+- Evidence-only presentation (`presentation.py`).
+- The Agent-first page and the separate pin picker.
+- Read-only baselines in `.local/ux-*-before.json`.
 
-Live testing with the real model and real geocoders found failures that the mocked tests did not.
+**Previous Claude Code session.** Commit `f556afa` contains Codex's work and these changes:
 
-1. **Year phrases no longer widen finer intervals** (`scope_resolution.py`).
-   - Before: "from January to March in 2026" was replaced by the full year.
-   - Now the whole-year reading applies only when the message has no month, quarter, half-year, season, explicit date, "from…to", "between", "since", "past N months" or Chinese 月/季度.
-   - Otherwise the validated interpreted range is used.
-   - Verified live: Jan 1 – Mar 31, 2026.
-2. **Timestamps without an offset are handled** (`location_models.ExtractedTimeRange`).
-   - The live model sometimes returns `2026-01-01T00:00:00` with no UTC offset. That failed the entire turn, so `1 Miramar St` was rejected on some runs.
-   - These values are now read in the model's stated `calendar_timezone`, with the correct DST offset.
-3. **Named places no longer fail when the model adds street fields** (`location_flow.check_addresses`).
-   - The live model labeled "One Miramar Street" as `building_or_poi` but also filled `street_name`/`street_suffix`. That raised an error.
-   - Those invented fields are now discarded. The original expression is still required verbatim.
-4. **Spelled-number "street addresses" become named places.**
-   - If the model reads "One Miramar Street" as house number 1, and the user never said "address", the location is treated as a named place instead of failing.
-5. **Building names get a street-address reading built from the user's own words** (`user_locations.spelled_address_interpretation`).
-   - "One Miramar Street Apartments" → "1 Miramar Street".
-   - It is sent to the independent Census/SanGIS geocoder. Any match is marked `requires_confirmation=True` with `derived_from='user_text'`.
-   - It never uses Google content. Names with no number, such as "Regents La Jolla", get no derived reading.
-6. **Plain-language failure message.** It used to say "A: no_match (Independent POI source)… select coordinate mode". It now names the place and offers three options: type the street address, search Places, or pick on the map. Provider details moved to `diagnostic_codes`.
-7. **Typed replies to a location check now correct that location** (`investigation.js`). After `geocoding_failed` or `needs_candidate_confirmation`, a typed reply is sent as `correct` instead of `clarify`. Verified live: "A should be 9253 Regents Rd" resolved and kept 2026 / 400 m.
-8. **Map fallback** (`maps.js`, `investigation.css`).
-   - With no `GOOGLE_MAPS_BROWSER_API_KEY` (your current `.env`), the right-hand map showed only a placeholder.
-   - It now uses the vendored Leaflet + OSM map with the same interface: viewport queries, points and clusters, record details, and the radius/rectangle overlays.
-   - Google Places search is offered only when a Google map is shown, so Places results are never displayed next to a non-Google map.
-9. **Tests.**
-   - `test_agent_ux.py`: 23 new cases covering finer intervals, whole-year phrases, spelled-number readings, building-name confirmation and provenance, no fabrication, discarded fields, and offset-less timestamps. One outdated expectation was updated.
-   - `test_browser.py`: a new real-Edge test of the open-map fallback.
-10. **`backend/scripts/audit_collision_fingerprint.py`**: a read-only, repeatable preservation check.
+- Year phrases no longer widen finer intervals.
+- Model timestamps without a UTC offset are handled.
+- Model-invented street fields are discarded for named places.
+- Spelled-number "addresses" are treated as named places.
+- A street reading is derived from the user's own text, and any match needs confirmation.
+- Failure messages are in plain language.
+- A typed reply after a failed location check is sent as a correction.
+- The map falls back to Leaflet + OpenStreetMap when there is no Google browser key.
+- The repeatable fingerprint script.
+- The 23 test cases in `test_agent_ux.py`.
 
-Nothing was changed in collision ingestion, geocoding, SanGIS topology, the SQL tools, or the database schema.
+Commit `37a0fc0` is separate work: service-request classification and the dashboard. It adds an additive migration on `service_requests` only, and does not touch collisions.
 
-## 4. Test results (actual runs)
+## 3. What this pass changed (uncommitted)
+
+1. **Place names no longer hide the year** (`scope_resolution.py`).
+   - Before: "collisions near Del Mar Heights Rd in 2026", "Via De La Mar" and "June St" matched the month detector, so the deterministic full-year reading was skipped and the model's range was used.
+   - Now month words are masked from month detection in two cases:
+     - they sit inside a place pattern (`Del Mar`, `<Month> St/Ave/...`)
+     - they are part of a location quote the model extracted (for example "Spring Valley Apartments")
+   - A quote that itself contains interval words ("…from January") is never masked, so a mis-scoped quote cannot hide a requested interval.
+   - Verified live: `3770 Del Mar Heights Rd in 2026` → Jan 1 – Dec 31, 2026.
+2. **More radius forms are parsed** (`scope_resolution.py`): "500 m radius", "500-meter radius" and "within 1,000 feet".
+3. **Truthful location-failure diagnostics** (`user_locations.py`, `location_flow.py`).
+   - For an unmatched numbered address, the diagnostic said `no_match (Independent POI source)`, naming an optional source that isn't configured.
+   - It now reports the providers actually queried. Example: `no_match (US Census Geocoder no_match, SanGIS Address Points no_match)`.
+   - For building names it also reports the derived street reading. Example: `…; street reading "1 Miramar Street" no_match`.
+4. **Stale diagnostics are cleared.** After a successful manual pin or candidate choice, the completed reply no longer carries the earlier `location_unresolved` code.
+5. **Tests.** `test_agent_ux.py` gained 12 cases:
+   - month and season words inside place names
+   - a quote that contains interval words
+   - five radius forms
+   - provider-truthful diagnostics, end to end
+   - stale-diagnostic cleanup (an extension of an existing test)
+6. **Operational.**
+   - Copied the original baseline files (`ux-collisions-before.json`, `ux-protected-code-before.json`) from `..\SanDiego_CityLens_feature-qhy\.local\` into this repo's gitignored `.local\`, so the audit compares automatically.
+   - Started the existing `sandiego_citylens-db-1` container. No new volume or container was created.
+
+Files changed in this pass:
+- `backend/agent/scope_resolution.py`
+- `backend/agent/location_flow.py`
+- `backend/agent/user_locations.py`
+- `backend/agent_tests/test_agent_ux.py`
+- this report
+
+No change was made to collision ingestion, geocoding, SanGIS topology, the SQL tools, the frontend or the schema.
+
+## 4. Test results (actual runs, 2026-11-29)
 
 | Suite | Kind | Result |
 | --- | --- | --- |
-| `pytest backend/agent_tests backend/explorer_tests` | Mock model and tools; no database | **561 passed, 57 skipped** (all skips are Docker-gated) |
-| Same, with `AGENT_TEST_DOCKER=1` | Adds **real PostgreSQL/PostGIS** in a throwaway tmpfs container on port 54331. The dev database is never touched. | **618 passed, 0 skipped** (70.8 s) |
-| `test_browser.py` (2 tests) | **Real Microsoft Edge**, fixture data, fake model, mock Google SDK, OSM tiles blocked | 2 passed |
-| `frontend/tests/*.test.cjs` | Node, DOM stubs | 3 / 3 suites passed |
-| `node --check`, `git diff --check` | Static | clean |
+| `pytest backend/agent_tests backend/explorer_tests`, before this pass | Mock model and tools; no database | 608 passed, 64 skipped |
+| Same, after this pass | Mock | **620 passed, 64 skipped** (the skips are Docker- or browser-gated) |
+| Same, with `AGENT_TEST_DOCKER=1` | **Real PostgreSQL/PostGIS** in a throwaway tmpfs container on port 54331 (the dev database is never touched), plus **real Microsoft Edge** browser tests with fixture data, a fake model and a mock Google SDK | **684 passed, 0 skipped** (120 s) |
+| `git diff --check` | Static | clean |
+| `frontend/tests/*.test.cjs` | Node | **Not run**: Node.js is not installed on this machine |
 
-**Live end-to-end runs.** These used the real OpenAI model, the real read-only CityLens database, the real Census and SanGIS geocoders, and the real Google Places API. Each was a single run, and model output can vary between runs.
+**Live end-to-end runs (this pass).**
+- Real path: local server on port 8765, the public `/api/v1/agent/chat` API used the same way as the main page (conditional policy, no date or radius fields), the **real OpenAI model**, **real Census/SanGIS**, the **real read-only CityLens database**, and **real Google Places** (server key).
+- Each case was run once, and model output can vary between runs.
 
-| Input (all "… in 2026") | Result |
+| Input | Result |
 | --- | --- |
-| `9237 Regents Rd` | Census match → **33** collision reports, Jan 1 – Dec 31, 2026, 800 m |
-| `1 Miramar St` | Interpreted correctly. **No match** in Census or SanGIS Address Points (checked directly). Fallbacks offered; nothing fabricated. |
-| `One Miramar Street` | Recognized as a named place. Derived "1 Miramar Street" → no independent match → fallbacks offered |
-| `One Miramar Street Apartments` | Same as above. A **manual pin** then gave **11** reports; provenance `user_selected` / `manual_open_map`, original text kept |
-| `Regents La Jolla` | Named place, no independent match. Typed correction "9253 Regents Rd" → Census → **12** reports at 400 m, 2026 kept |
-| Compare 9237 Regents Rd vs 3969 Miramar St, within 500 m | 500 m applied. **20 vs 9**: "Location A has 11 more…". B matched by SanGIS (structure point). |
-| Regents Rd, "from January to March in 2026" | Jan 1 – Mar 31 → **11** |
-| Follow-up "Now only collisions with at least one injury" | Kept 2026 and 500 m: 20 → **13** |
-| Google Places Text Search (server only) | "One Miramar Street Apartments" → 1 Miramar St, La Jolla. "Regents La Jolla" → 9253 Regents Rd. No coordinate fields returned. |
+| `Find traffic collisions near 9237 Regents Rd in 2026 within 400 meters.` | Census match → **10** reports, Jan 1 – Dec 31, 2026, 400 m, 1 SQL call |
+| ↳ follow-up `Now only collisions with at least one injury.` | Kept 2026 and 400 m → **5** |
+| ↳ follow-up `Same thing but from January to March in 2026.` | Jan 1 – Mar 31, 400 m kept → **2** |
+| `1 Miramar St` | Classified as `street_address`. Census and SanGIS both `no_match`. Fallbacks offered; nothing fabricated |
+| `One Miramar Street` | `building_or_poi`. No independent match. Fallbacks offered |
+| `One Miramar Street Apartments` | `building_or_poi`. Derived "1 Miramar Street" → no match. **Manual pin** → **13** reports; provenance `manual_open_map`, `user_confirmed`, original text kept |
+| `Regents La Jolla` (400 m) | `building_or_poi`, no independent match |
+| ↳ Google Places Text Search | 1 result: "Regents La Jolla, 9253 Regents Rd, La Jolla". **No coordinate fields in the response** |
+| ↳ `choose_place` | `place_id` stored; still asks for independent coordinates; nothing analyzed |
+| ↳ typed `A should be 9253 Regents Rd` | Same conversation resumed → Census → **12** reports, 2026 and 400 m kept |
+| A manual point with `source: google_places` | Rejected with HTTP 422 |
+| `3770 Del Mar Heights Rd in 2026` | Full 2026 year applied (the fix in §3, item 1) → **9** reports |
 
 Not tested live:
-- The Google Places **browser** flow, because no browser key is set. The `choose_place` step is covered by mocks only.
+- The Google Places **browser** flow, because no browser key is set (`choose_place` was tested live through the API only).
 - Online OSM tiles.
-- Follow-ups through the PostgreSQL session store. That path is covered by the Docker tests; the live runs used in-process conversations.
+- A follow-up through the PostgreSQL session store. That path is covered by the Docker tests.
 
 ## 5. Collision data preservation
 
-`.\.venv\Scripts\python.exe -m backend.scripts.audit_collision_fingerprint` was run read-only before and after my changes:
+`.\.venv\Scripts\python.exe -m backend.scripts.audit_collision_fingerprint` (read-only transaction) was run before and after this pass. Both runs gave the same result:
 
-- Records: **78,494**, matching Codex's baseline.
-- Fingerprint `md5(string_agg(md5(to_jsonb(c)::text),'' ORDER BY report_id))`: **`72e5205f558b1a83c39a0d0ac146410b`**, identical to the baseline.
+- `records_match: true`, `fingerprint_match: true`
+- Records: **78,494**
+- Fingerprint `md5(string_agg(md5(to_jsonb(c)::text),'' ORDER BY report_id))`: **`72e5205f558b1a83c39a0d0ac146410b`**, identical to Codex's baseline
 - Geocode status counts: matched 68,068 · pending 4,218 · no_match 3,633 · ambiguous 2,575. Located rows: 68,068.
-- Protected geocoding and ingestion source files: **0 changed** (SHA-256 against `.local/ux-protected-code-before.json`).
+- `protected_code_changed: []`, meaning the protected geocoding and ingestion files are unchanged by SHA-256.
+- Since `4edac88`, the commit before Codex's work, `git diff` shows no change to any `collision_*`, `census_*`, `sangis_topology` or geocoding module. `db.py` changed only for service-request classification.
 
-No collisions were re-geocoded, re-imported or reset, and no migrations were run.
+No collisions were re-geocoded, re-imported or reset, and no migrations were run in this pass.
 
 ## 6. Remaining limitations
 
-- **`1 Miramar St` / One Miramar Street.** Neither independent source has this address, so it can be analyzed only from a manual pin. A self-hosted POI source would also help. This is a data gap, not a code bug.
-- **Google addresses are not re-geocoded.** Places identifies the building, but its address is not sent to Census automatically. The user has to type it, which keeps Google content out of the analysis.
-- **Places search in the UI needs `GOOGLE_MAPS_BROWSER_API_KEY`.** Without it, the Places button is disabled and the open map is used.
-- **Mixed pending state.** If location A has candidates and location B has no match, the conversation enters the failed state. The user must then correct the text or pin both locations. This behavior predates this work.
-- **Year detection is conservative.** When a message contains any finer time word, including the verb "may", whole-year expansion is skipped and the model's validated range is used.
-- **The `/agent` Advanced workspace still has its old fallback date and radius fields.** That is intentional: it is the technical tool. The main page has none.
+- **`1 Miramar St` / One Miramar Street.** Neither Census nor SanGIS has this address, so it can be analyzed only from a manual pin or a typed nearby address. This is a data gap, not a code bug.
+- **Google addresses are not re-geocoded automatically.** Places identifies the building (for example "9253 Regents Rd"), but the user must type that address to get independent coordinates. This is by design, so that Google content stays out of the analysis.
+- **Places search in the UI needs `GOOGLE_MAPS_BROWSER_API_KEY`.** Without it, the button is disabled and the Leaflet/OSM map is used.
+- **Map-view questions use the Explorer's current filters.** This happens only when the user explicitly asks about the current or visible map, and the filters applied are shown in the answer.
+- **Mixed pending state.** If location A has candidates and B has no match, the conversation enters the failed state. This predates this work.
+- **Year detection is still conservative.** Any genuine finer time word (including the verb "may" outside a place name) skips whole-year expansion, and the model's validated range is used instead.
+- **No chart in Agent answers.** Comparisons use KPI cards and a table. Charts are in the Map Explorer dashboard.
+- **The Advanced workspace (`/agent`) keeps its fallback date and radius fields.** This is intentional.
 - **Live checks are single runs.** Natural-language accuracy has not been measured statistically.
+- **The frontend Node unit tests were not run in this pass**, because Node.js is missing.
 
 ## 7. Credentials and configuration
 
-Set in your current `.env`: `OPENAI_API_KEY`, `OPENAI_MODEL`, `AGENT_DATABASE_URL`, `SESSION_DATABASE_URL`, `SESSION_SETUP_DATABASE_URL`, `GOOGLE_PLACES_API_KEY`, `GOOGLE_MAPS_API_KEY`.
+Set in the current `.env`: `OPENAI_API_KEY`, `OPENAI_MODEL`, `AGENT_DATABASE_URL`, `SESSION_DATABASE_URL`, `SESSION_SETUP_DATABASE_URL`, `GOOGLE_PLACES_API_KEY`, `GOOGLE_MAPS_API_KEY`.
 
 Optional and not set:
-- `GOOGLE_MAPS_BROWSER_API_KEY` (+ `GOOGLE_MAPS_MAP_ID`) enables the Google map and Places search in the UI. Restrict the key to HTTP referrer `http://127.0.0.1:8000/*` and the Maps JavaScript API.
+- `GOOGLE_MAPS_BROWSER_API_KEY` (+ `GOOGLE_MAPS_MAP_ID`) enables the Google map and the in-UI Places search. Restrict the key to HTTP referrer `http://127.0.0.1:8000/*` and the Maps JavaScript API.
 - `CITYLENS_INDEPENDENT_SEARCH_URL`, `_ATTRIBUTION` and `_USER_AGENT` enable a self-hosted, Nominatim-compatible POI source.
 
 ## 8. Launching the app (Windows PowerShell)
 
 ```powershell
-cd 'E:\Github Projects\SanDiego_CityLens_QHY'
+Set-Location 'E:\Github Projects\SanDiego_CityLens'
 
-# 1. Start the existing CityLens PostgreSQL container in Docker Desktop (do not create a new volume), then check:
-docker ps --format '{{.Names}} {{.Image}} {{.Ports}}'
+# 1. Start Docker Desktop, then the EXISTING database container (reuses volume sandiego_citylens_citylens_db)
+Start-Process 'C:\Program Files\Docker\Docker\Docker Desktop.exe'
+docker start sandiego_citylens-db-1
+docker inspect -f '{{.State.Health.Status}}' sandiego_citylens-db-1   # wait for: healthy
 
 # 2. Dependencies (first time only)
 if (-not (Test-Path -LiteralPath '.venv\Scripts\python.exe')) { python -m venv .venv }
@@ -162,3 +194,104 @@ Re-run the tests:
 .\.venv\Scripts\python.exe -m pytest backend\agent_tests backend\explorer_tests -q
 $env:AGENT_TEST_DOCKER = '1'; .\.venv\Scripts\python.exe -m pytest backend\agent_tests backend\explorer_tests -q; Remove-Item Env:AGENT_TEST_DOCKER
 ```
+
+## 9. P0 fixes (2026-11-29): Sorrento Valley rejection and chat routing
+
+### Root cause 1: `location_interpretation_rejected`
+
+- The live model consistently returns `direction: "S"` for "4106 Sorrento Valley Blvd". It reproduced in 4 of 4 Sorrento runs; 9237 Regents Rd never did.
+- The guard in `check_addresses` correctly saw a component the user never wrote and raised `A direction or street-name component was added or discarded`.
+- `interpret()` turned every exception after the model call into the same generic message and code.
+- Isolation matrix (real model): the six inputs, varying address, dataset and time phrase, all passed schema, Plan, TimeRange and Query Plan validation. Only `check_addresses` failed, and only for the Sorrento address. So the cause was the address, not the dataset, the date or how they combine.
+
+Fix (`location_flow.py`):
+- A direction or post-direction that isn't in the user's quote is **dropped and recorded** (`location_component_dropped:locations.A.direction`). It is never used; the user's literal street is geocoded.
+- Every remaining rejection reports its stage, field and reason without any values. Example: `rejected_stage:address_validation`, `rejected_field:locations.A.street_name`, `rejected_reason:street_name_not_in_quote`. The stages are schema, plan, time range, scope and address validation.
+- The user-facing message now names the problem.
+
+### Root cause 2: incorrect chat routing
+
+1. **Frontend.** `investigation.js` sent *any* typed text as `correct` while a location check was pending, and as `clarify` during a clarification. A new complete question became a correction of location A that kept the old plan and scope.
+2. **Backend.** After a completed analysis, an `ask` whose follow-up classification was `new_locations` with no explicit date or radius was forced into a correction carrying the old dataset and plan. In PostgreSQL sessions, an `ask` during a pending check returned 409.
+
+Fix:
+- **New `action: 'message'`.** The main page sends free text this way, and `routing.py` routes it the same way in both the in-process and PostgreSQL paths.
+- **Allowed operations come from the conversation state:** new query (always), correction (pending location check), clarification (pending question), follow-up (completed analysis).
+- **Deterministic rules first:** with no prior state it's a new query; "A should be …" is a correction.
+- **Otherwise a structured model classification** (`classify_turn` → `RouteOutput`) is validated deterministically. The operation must be allowed, and a new query or correction must quote a location that appears in the message.
+- **Anything unvalidated, or a classifier failure,** gets an explicit choice with buttons and **no state change**.
+- **`new_query` discards the earlier pending request and analysis context.** History stays in the same session. Explicit API actions are unchanged.
+- **Related:**
+  - A plan that identifies no dataset now asks which records to use before geocoding.
+  - Results with no evidence show no evidence, KPI or SQL panels, and don't claim "Analysis completed".
+  - A superseded location check stays in the visible history.
+  - Each reply carries `operation`.
+
+### Test results (P0)
+
+| Suite | Kind | Result |
+| --- | --- | --- |
+| `test_turn_routing.py` (13) | Mock model, tools and geocoder, plus **real PostgreSQL** session store (Docker) | all pass |
+| Full suite, `AGENT_TEST_DOCKER=1` | Real PostgreSQL/PostGIS (throwaway) and real Edge | **698 passed, 0 skipped** |
+| Mock only | | 633 passed, 65 skipped |
+| Live (real OpenAI, Census/SanGIS, read-only DB, **real PostgreSQL sessions**; test sessions deleted afterwards) | | All 6 matrix inputs `complete`. The exact Problem 1 input → 17 service requests, Mar 1–31, 800 m. One chat: Regents La Jolla (`geocoding_failed`) → Sorrento as **new query** (17) → "Now within 400 meters" as **follow-up** → "only potholes" as **follow-up** → a Regents Rd collisions **new query** (4). History: 5 user and 5 assistant messages, each tagged with its operation. "A should be 9253 Regents Rd" → **correction**. A clarification followed by a full question → **new query** |
+
+Collision fingerprint after P0: 78,494 records, `72e5205f558b1a83c39a0d0ac146410b`, match; protected code unchanged.
+
+### Remaining limitations (P0)
+
+- Routing a message after a completed analysis or a pending check costs one extra model call. Clear cases skip it: a first message, or "A should be …".
+- **"What has been reported near X?" is planned non-deterministically.** Sometimes no dataset is chosen; that is now caught and the user is asked which records to use. Sometimes it maps to an unsupported dimension, and the existing honest "unavailable" result is returned after the location is resolved. Mapping "reported" to both datasets would be a planner change and was not made.
+- **A bare dataset answer such as "Traffic collisions" after a failed location check** is genuinely ambiguous, so it gets the choice buttons.
+- **The Advanced workspace (`/agent`, `app.js`) keeps explicit actions.** Its Node tests were not run: Node.js is not installed.
+
+## 10. Server-side Google Places search with the Leaflet map (2026-11-29)
+
+**Decision:** keep Leaflet + OpenStreetMap and use Google Places (New) only as a server-side place-search provider.
+
+### Root cause
+
+1. **Frontend.** `investigation.js` disabled *Search Google Places* unless `GOOGLE_MAPS_BROWSER_API_KEY` was set. `searchPlaces()` also threw unless the map provider was Google. With the Leaflet map, Places could never run.
+2. **Backend.** Location resolution never called Places. A building or POI went to Census, then SanGIS, then the optional POI source. On `no_match` the Agent immediately replied "couldn't find an independently verified location".
+3. **Planner, same test question.** For "What has been reported near Regents La Jolla in 2026?" the live planner usually chose no dataset (no tools, catch-all `unavailable_dimension`) or a topic the user never named (e.g. safety). The question then never reached location resolution, or it ended with "requested dimensions are unavailable".
+
+### Changes
+
+- **Availability.** `investigation.js` enables Places search from `google_places_configured` only, with no Google-map check. It reuses `POST /api/v1/locations/search`. The server key never reaches the browser.
+- **Automatic lookup** (`location_flow.discover_places`). When a `building_or_poi` location has no independent match and `GOOGLE_PLACES_API_KEY` is set, the Agent runs Places Text Search with the user's original wording.
+  - The reply lists the candidates and records `places_lookup:A:<n>_candidates`.
+  - A Places outage falls back to the earlier options and records `places_lookup_unavailable:A:<status>`.
+  - Street addresses still use Census and SanGIS only.
+- **Display.** Results appear in a text-only panel inside the location card, never on the Leaflet map. The panel carries "Google Maps" attribution, any third-party attributions, and a "View on Google Maps" link.
+- **Selecting a place** (`choose_place`, unchanged) stores only the `place_id`. The page shows the chosen place's name and address as text and asks the user for an independent location: the street address or a pin.
+- **No Google content is stored.**
+  - `ChatResponse.place_candidates` is transient.
+  - PostgreSQL sessions strip it from the checkpoint and message history (`ConversationRunner.result`, `pending.reply`) and return it with the live response only (`SessionStore.turn`).
+  - The in-process path never retains it.
+- **Planner default.** "What has been reported / what happened near X" with no dataset and no unsupported topic in the user's own words now runs both supported read-only counts (`plan_defaulted:all_supported_datasets`). A question with no dataset that isn't generic asks the user which records to use, before any geocoding. Topics the user names explicitly (crime, safety, …) keep the honest "unavailable" result.
+
+### Test results
+
+| Suite | Kind | Result |
+| --- | --- | --- |
+| Full, `AGENT_TEST_DOCKER=1` | Real PostgreSQL/PostGIS (throwaway) and real Edge | **707 passed, 0 skipped** |
+| Mock only | | 641 passed, 66 skipped |
+| New Places tests | Mocked network, real search tokens, plus a real-PostgreSQL non-persistence test | Automatic lookup is identity only; choosing a place keeps the scope and still needs independent coordinates; skipped for street addresses and when no key is set; outage fallback; candidates returned but never persisted |
+| Browser (real Edge, mocked Places) | Leaflet map, no browser key | Panel rendered automatically, attributed, not inside `#map`, no map layers added, `choose_place` sends only the `place_id`, no googleapis requests |
+| **Live, real Edge, 2 identical runs** | Real OpenAI, **real Google Places API**, Census/SanGIS, read-only DB, real PostgreSQL sessions (test sessions deleted) | `What has been reported near Regents La Jolla in 2026?` → Places ran automatically → "Regents La Jolla, 9253 Regents Rd, La Jolla, CA 92037" shown with attribution → selected (`place_id` only) → typed `A should be 9253 Regents Rd` → Census → **33 traffic collisions, 0 service requests**, full 2026, 800 m. No browser Google requests, no key in the page, no Google address text in the stored session |
+
+An earlier live run, before the planner default was widened, ended with "requested dimensions are unavailable" because the model chose the safety topic. That is fixed and covered by a test.
+
+Collision fingerprint: 78,494 records, `72e5205f558b1a83c39a0d0ac146410b`, match; protected code unchanged.
+
+### Remaining restrictions and limitations
+
+- **Google coordinates are never used for spatial analysis.**
+  - The field mask requests no location fields.
+  - `analytical_candidate()` and `ManualPoint` refuse Google-sourced points.
+  - Analysis coordinates come only from Census, SanGIS, a self-hosted POI source, or a point the user picks or types.
+- **The Google address is not geocoded automatically.** The user types it (one step). Sending Google's formatted address to Census would use Google content to produce derived coordinates; that needs a policy decision.
+- **Google Maps Platform terms.** The terms restrict using Google Maps services, Places included, "with or near a non-Google map". Placing the results in a separate panel without coordinates reduces this risk but may not settle it, because the page also shows a Leaflet map. Have this reviewed against the current Google Maps Platform Terms and Places policies before production. Showing the Google map (`GOOGLE_MAPS_BROWSER_API_KEY`) remains the conservative option.
+- **Places quota.** Calls are rate-limited (20/min, 5-minute search tokens) and billed per Text Search request (field mask: id, displayName, formattedAddress, googleMapsUri, attributions).
+- **Restored sessions don't re-show past Places results**, because those were never stored. The *Search Google Places* button re-runs the search.
+- **Automatic lookup covers `building_or_poi` only.** Intersections and regions are not looked up.

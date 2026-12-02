@@ -145,6 +145,7 @@ class ConversationState(TypedDict, total=False):
 class ConversationRunner:
     def __init__(self, agent):
         self.agent = agent
+        self.transient = {}  # Places candidates for the current response only
         self.builder = StateGraph(ConversationState)
         self.builder.add_node('conversation_turn', self.run)
         self.builder.add_edge(START, 'conversation_turn')
@@ -172,73 +173,98 @@ class ConversationRunner:
             turn = ChatTurn.model_validate(state['payload'])
             message = turn.message or {'confirm': 'Confirm addresses', 'choose_candidates': 'Confirm selected candidates',
                                        'cancel': 'Cancel request'}.get(turn.action, turn.action)
-            from .map_analysis import ViewportAnalysis, requests_viewport
-            if turn.action in {'ask', 'clarify'} and (requests_viewport(turn.message) or (context and context.get('mode') == 'viewport')):
-                if pending and pending.stage not in {'complete', 'cancelled'}:
-                    raise HTTPException(409, 'Confirm, correct or cancel the pending address request first.')
-                reply, map_context = await ViewportAnalysis(agent).run(turn, context)
-                if reply is not None:
-                    reply.session_id = reply.conversation_id = session_id
-                    return self.result(state, None, map_context, reply, 'chat', message, reply.message)
-                # Explicit location/radius questions leave viewport mode and
-                # re-enter the established address-confirmation workflow.
-                context = query_context = None
+            operation = None
+            if turn.action == 'message':
+                from .routing import route
+                turn, choice = await route(agent, turn, pending=pending, context=context, session_id=session_id)
+                if choice is not None:
+                    # Nothing changes: same pending request and analysis context.
+                    return self.result(state, restore_pending(state['pending']) if state.get('pending') else None,
+                                       context, choice, 'chat', message, choice.message)
+                operation = turn.operation or {'correct': 'correction', 'clarify': 'clarification'}[turn.action]
+            if turn.operation == 'new_query':
+                # A new independent investigation: its own locations, scope,
+                # plan and evidence. Earlier messages stay in the history.
                 pending = None
-            if context and context.get('mode') == 'viewport':
-                if turn.action == 'cancel':
-                    reply = ChatResponse(status='cancelled', message='Map follow-up cancelled.', session_id=session_id, conversation_id=session_id)
-                    return self.result(state, None, None, reply, 'chat', message, reply.message)
-                raise HTTPException(409, 'Ask a map follow-up or provide a new address question.')
-            if context and turn.action == 'cancel' and (not pending or pending.stage in {'complete', 'cancelled'}):
-                reply = ChatResponse(status='cancelled', message='Follow-up cancelled. No additional analysis will run.',
-                    session_id=session_id, conversation_id=session_id)
-                return self.result(state, pending, context, reply, 'chat', message, reply.message)
-            if context and turn.action in {'ask', 'clarify'} and (not pending or pending.stage in {'complete', 'cancelled'}):
-                reply, query_context, new_locations = await self.followup(session_id, turn, context, pending)
-                if new_locations:
-                    from .scope_resolution import explicit_scope
-                    explicit_time,explicit_radius=explicit_scope(turn.message or '')
-                    if pending and pending.locations and explicit_time is None and explicit_radius is None:
-                        # Reuse address correction to preserve unchanged A/B
-                        # addresses and require confirmation for revised pins.
-                        pending.stage = 'clarify'
-                        pending.radius = context['request']['radius_meters']
-                        pending.time_range = TimeRange.model_validate(context['request']['time_range'])
-                        pending.plan = Plan.model_validate(context['plan'])
-                        pending.preferences = context['request']['preferences']
-                        pending.analysis_question = context['request']['question']
-                        turn = turn.model_copy(update={'action': 'correct', 'revision': pending.revision})
-                    else:
-                        pending = None
-                        turn = turn.model_copy(update={'action': 'ask', 'revision': None,
-                            'time_range': TimeRange.model_validate(context['request']['time_range']),
-                            'radius_meters': context['request']['radius_meters'],
-                            'preferences': context['request']['preferences']})
+                context = query_context = None
+            out = await self._chat_turn(state, agent, session_id, turn, message, pending, context, query_context)
+            if operation:
+                out['reply']['operation'] = operation
+                out['messages'][-1]['response']['operation'] = operation
+            return out
+        return self.result(state, pending, query_context, reply, reply_kind, message, content)
+
+    async def _chat_turn(self, state, agent, session_id, turn, message, pending, context, query_context):
+        from .map_analysis import ViewportAnalysis, requests_viewport
+        if turn.action in {'ask', 'clarify'} and (requests_viewport(turn.message) or (context and context.get('mode') == 'viewport')):
+            if pending and pending.stage not in {'complete', 'cancelled'}:
+                raise HTTPException(409, 'Confirm, correct or cancel the pending address request first.')
+            reply, map_context = await ViewportAnalysis(agent).run(turn, context)
+            if reply is not None:
+                reply.session_id = reply.conversation_id = session_id
+                return self.result(state, None, map_context, reply, 'chat', message, reply.message)
+            # Explicit location/radius questions leave viewport mode and
+            # re-enter the established address-confirmation workflow.
+            context = query_context = None
+            pending = None
+        if context and context.get('mode') == 'viewport':
+            if turn.action == 'cancel':
+                reply = ChatResponse(status='cancelled', message='Map follow-up cancelled.', session_id=session_id, conversation_id=session_id)
+                return self.result(state, None, None, reply, 'chat', message, reply.message)
+            raise HTTPException(409, 'Ask a map follow-up or provide a new address question.')
+        if context and turn.action == 'cancel' and (not pending or pending.stage in {'complete', 'cancelled'}):
+            reply = ChatResponse(status='cancelled', message='Follow-up cancelled. No additional analysis will run.',
+                session_id=session_id, conversation_id=session_id)
+            return self.result(state, pending, context, reply, 'chat', message, reply.message)
+        if context and turn.action in {'ask', 'clarify'} and (not pending or pending.stage in {'complete', 'cancelled'}):
+            reply, query_context, new_locations = await self.followup(session_id, turn, context, pending)
+            if new_locations:
+                from .scope_resolution import explicit_scope
+                explicit_time,explicit_radius=explicit_scope(turn.message or '')
+                if pending and pending.locations and explicit_time is None and explicit_radius is None:
+                    # Reuse address correction to preserve unchanged A/B
+                    # addresses and require confirmation for revised pins.
+                    pending.stage = 'clarify'
+                    pending.radius = context['request']['radius_meters']
+                    pending.time_range = TimeRange.model_validate(context['request']['time_range'])
+                    pending.plan = Plan.model_validate(context['plan'])
+                    pending.preferences = context['request']['preferences']
+                    pending.analysis_question = context['request']['question']
+                    turn = turn.model_copy(update={'action': 'correct', 'revision': pending.revision})
                 else:
-                    reply_kind, content = 'chat', reply.result.answer if reply.result else reply.message
-                    return self.result(state, pending, query_context, reply, reply_kind, message, content)
-            if turn.action == 'ask':
-                if pending and pending.stage not in {'complete', 'cancelled'}:
-                    raise HTTPException(409, 'Confirm, correct or cancel the pending request first')
-                if not turn.message or not turn.message.strip():
-                    raise HTTPException(422, 'A question is required')
-                pending = PendingRequest(session_id, turn.message, list(turn.preferences),
-                    analysis_question=turn.message, source_text=turn.message,
-                    radius=turn.radius_meters, time_range=turn.time_range,confirmation_policy=turn.confirmation_policy)
-            elif pending is None:
-                raise HTTPException(409, 'No pending address request to confirm or correct')
-            reply = await agent.chat(turn, session=pending)
-            # prepare() returns pending replies without assigning session.reply.
-            pending.reply = reply
-            if reply.result and pending.plan and pending.time_range:
-                request = QueryRequest(question=pending.analysis_question,
-                    locations=[pending.resolved[a.id].location for a in pending.locations],
-                    radius_meters=pending.radius, time_range=pending.time_range,
-                    preferences=pending.preferences, conversation_id=session_id, session_id=session_id)
-                query_context = self.context(request, pending.plan)
-            reply.session_id = session_id
-            reply.conversation_id = session_id
-            reply_kind, content = 'chat', reply.result.answer if reply.result else reply.message
+                    pending = None
+                    turn = turn.model_copy(update={'action': 'ask', 'revision': None,
+                        'time_range': TimeRange.model_validate(context['request']['time_range']),
+                        'radius_meters': context['request']['radius_meters'],
+                        'preferences': context['request']['preferences']})
+            else:
+                reply_kind, content = 'chat', reply.result.answer if reply.result else reply.message
+                return self.result(state, pending, query_context, reply, reply_kind, message, content)
+        if turn.action == 'ask':
+            if pending and pending.stage not in {'complete', 'cancelled'}:
+                raise HTTPException(409, 'Confirm, correct or cancel the pending request first')
+            if not turn.message or not turn.message.strip():
+                raise HTTPException(422, 'A question is required')
+            pending = PendingRequest(session_id, turn.message, list(turn.preferences),
+                analysis_question=turn.message, source_text=turn.message,
+                radius=turn.radius_meters, time_range=turn.time_range,confirmation_policy=turn.confirmation_policy)
+        elif pending is None:
+            raise HTTPException(409, 'No pending address request to confirm or correct')
+        reply = await agent.chat(turn, session=pending)
+        # Google Places content may not be stored: keep it out of the
+        # checkpoint and return it with this response only (SessionStore.turn).
+        self.transient = reply.place_candidates
+        # prepare() returns pending replies without assigning session.reply.
+        pending.reply = reply.model_copy(update={'place_candidates': {}})
+        if reply.result and pending.plan and pending.time_range:
+            request = QueryRequest(question=pending.analysis_question,
+                locations=[pending.resolved[a.id].location for a in pending.locations],
+                radius_meters=pending.radius, time_range=pending.time_range,
+                preferences=pending.preferences, conversation_id=session_id, session_id=session_id)
+            query_context = self.context(request, pending.plan)
+        reply.session_id = session_id
+        reply.conversation_id = session_id
+        reply_kind, content = 'chat', reply.result.answer if reply.result else reply.message
         return self.result(state, pending, query_context, reply, reply_kind, message, content)
 
     @staticmethod
@@ -249,12 +275,13 @@ class ConversationRunner:
     @staticmethod
     def result(state, pending, context, reply, kind, message, content):
         now = datetime.now(timezone.utc).isoformat()
+        persisted = reply.model_dump(mode='json', exclude={'place_candidates'})
         messages = state.get('messages', []) + [
             {'role': 'user', 'content': message, 'created_at': now},
             {'role': 'assistant', 'content': content, 'created_at': now,
-             'response_kind': kind, 'response': reply.model_dump(mode='json')}]
+             'response_kind': kind, 'response': persisted}]
         return {'messages': messages, 'pending': to_jsonable_python(pending, exclude={'lock', 'updated'}) if pending else None,
-                'query_context': context, 'reply': reply.model_dump(mode='json'), 'reply_kind': kind}
+                'query_context': context, 'reply': persisted, 'reply_kind': kind}
 
     async def followup(self, session_id, turn, context, pending):
         if not turn.message or not turn.message.strip():
@@ -360,7 +387,8 @@ class SessionStore:
         if kind == 'chat' and payload.conversation_id not in (None, session_id):
             raise HTTPException(422, 'conversation_id and session_id must identify the same conversation')
         async with self.locked(session_id) as (conn, metadata):
-            graph = ConversationRunner(agent).builder.compile(checkpointer=AsyncPostgresSaver(conn))
+            runner = ConversationRunner(agent)
+            graph = runner.builder.compile(checkpointer=AsyncPostgresSaver(conn))
             config = {'configurable': {'thread_id': session_id}, 'recursion_limit': 4}
             # ainvoke awaits the saver tasks on graph exit. Async step durability
             # also avoids inheriting sync writes into the request-local subgraph.
@@ -370,6 +398,8 @@ class SessionStore:
             title = ' '.join(messages[0]['content'].split())[:100] or 'New conversation'
             await conn.execute('''UPDATE citylens.sessions SET updated_at=clock_timestamp(),
                 title=CASE WHEN title='New conversation' THEN %s ELSE title END WHERE session_id=%s''', (title, session_id))
+            if runner.transient:
+                return {**state['reply'], 'place_candidates': runner.transient}
             return state['reply']
 
     async def delete(self, session_id):

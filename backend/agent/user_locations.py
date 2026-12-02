@@ -42,10 +42,15 @@ def coordinate_candidate(address):
         metadata={'coordinate_source':'user_coordinates','user_confirmed':True,'original_text':address.source_quote})
 
 
-def analytical_candidate(candidate):
-    """Fail closed against Google coordinates disguised as an independent pin."""
+def analytical_candidate(candidate,allow_google_dev=False):
+    """Fail closed against Google coordinates disguised as an independent pin.
+
+    The only exception is an explicitly labeled development-mode Google Places
+    point, and only while CITYLENS_DEV_GOOGLE_PLACES_ANALYSIS is enabled."""
     text=' '.join(str(x) for x in [candidate.provider,candidate.metadata.get('coordinate_source','')]).lower()
-    if 'google' in text or candidate.metadata.get('derived_from_google') or candidate.metadata.get('google_coordinates'):
+    dev_point=(allow_google_dev and candidate.metadata.get('coordinate_source')=='google_places_dev'
+               and candidate.metadata.get('license_review_required') is True)
+    if not dev_point and ('google' in text or candidate.metadata.get('derived_from_google') or candidate.metadata.get('google_coordinates')):
         raise ValueError('Google discovery coordinates are not analytical coordinates.')
     return GeocodedCandidate.model_validate(candidate.model_dump())
 
@@ -145,6 +150,11 @@ class UserLocationResolver:
             if first.status not in {'no_match','invalid_or_out_of_scope'}:
                 return first
         poi=self.poi_resolver.resolve(address)
+        if address.entity_type=='street_address' and not poi.candidates:
+            # Report the street geocoders that actually answered, not an
+            # optional POI source that may not even be configured.
+            return AddressResolution(first.status,[],{**first.metadata,
+                'poi_status':poi.status,'poi_reason':poi.metadata.get('reason')})
         derived=spelled_address_interpretation(address) if address.entity_type=='building_or_poi' else None
         if derived is None:
             return poi

@@ -93,6 +93,32 @@ def test_whole_year_phrase_without_finer_interval_means_calendar_year(text):
     assert interval.end.isoformat()=='2027-01-01T00:00:00-08:00'
 
 
+@pytest.mark.parametrize('text,quotes',[
+    ('Find traffic collisions near Del Mar Heights Rd in 2026.',()),
+    ('Collisions near 100 Via De La Mar in 2026.',()),
+    ('Collisions near 4000 June St in 2026.',()),
+    ('Collisions near 300 May Ave in 2026.',()),
+    ('Collisions near Spring Valley Apartments in 2026.',('Spring Valley Apartments',))])
+def test_month_or_season_words_in_place_names_do_not_block_whole_year(text,quotes):
+    interval=explicit_scope(text,quotes)[0]
+    assert interval is not None and interval.start.year==2026 and interval.end.year==2027
+
+
+def test_location_quote_with_interval_words_cannot_hide_the_interval():
+    text='Collisions near 9237 Regents Rd from January to March in 2026.'
+    assert explicit_scope(text,('9237 Regents Rd from January to March',))[0] is None
+
+
+@pytest.mark.parametrize('text,meters',[
+    ('Collisions near X in 2026, 500 m radius.',500),
+    ('Collisions near X in 2026 using a 500-meter radius.',500),
+    ('Collisions near X in 2026 within 1,000 feet.',304.8),
+    ('Collisions near X in 2026 within 500 m radius.',500),
+    ('Collisions near X in 2026 within 0.5 miles.',804.672)])
+def test_explicit_radius_forms(text,meters):
+    assert explicit_scope(text)[1]==pytest.approx(meters)
+
+
 def test_finer_interval_end_to_end_keeps_model_interval_not_full_year():
     async def scenario():
         current=make_agent()
@@ -200,6 +226,23 @@ def test_named_place_without_any_independent_match_offers_fallbacks_not_fabricat
     assert street.calls==[]  # no numbered reading exists for this name
 
 
+def test_unmatched_street_address_reports_the_street_geocoders_not_unconfigured_poi():
+    chain=[dict(provider='US Census Geocoder',status='no_match'),dict(provider='SanGIS Address Points',status='no_match')]
+    class Street:
+        def resolve(self,address):return AddressResolution('no_match',[],{'provider_attempts':chain})
+    resolver=UserLocationResolver(Settings(),address_resolver=Street())
+    result=resolver.resolve(conventional('1 Miramar St'))
+    assert result.status=='no_match' and not result.candidates
+    assert result.metadata['provider_attempts']==chain
+    assert result.metadata['poi_reason']=='independent_search_not_configured'
+    current=Agent(InterpretingModel(interpretation([conventional('1 Miramar St')],
+        plan=Plan(intent='location_summary',tools=['aggregate_traffic_collisions']).model_dump())),
+        FakeTools(),Settings(),geocoder=resolver)
+    reply=asyncio.run(current.chat(ChatTurn(message='Traffic collisions near 1 Miramar St in 2026.',confirmation_policy='conditional')))
+    assert reply.status=='geocoding_failed' and not current.tools.calls
+    assert reply.diagnostic_codes==['location_unresolved:A: no_match (US Census Geocoder no_match, SanGIS Address Points no_match)']
+
+
 def test_model_invented_components_for_named_place_are_discarded_not_fatal():
     invented=entity('One Miramar Street').model_copy(update={'street_name':'One Miramar','street_suffix':'Street'})
     current,_=named_place_agent([invented])
@@ -246,8 +289,10 @@ def test_no_match_manual_fallback_keeps_provenance_and_scope():
         current=make_agent([entity('One Miramar Street Apartments')],Missing())
         pending=await current.chat(ChatTurn(message='Traffic collisions near One Miramar Street Apartments in 2026 within 500 meters.',confirmation_policy='conditional'))
         assert pending.status=='geocoding_failed' and not current.tools.calls
+        assert pending.diagnostic_codes and pending.diagnostic_codes[0].startswith('location_unresolved:A')
         selected=await current.chat(follow(pending,'select_manual_locations',manual_points={'A':dict(latitude=32.84,longitude=-117.25,source='manual_open_map',confirmed=True)}))
         assert selected.status=='complete' and selected.radius_meters==500
+        assert not any(c.startswith('location_unresolved:') for c in selected.diagnostic_codes)
         assert selected.time_range.end.year==2027
         assert selected.resolved_locations[0].precision=='user_selected'
         assert selected.resolved_locations[0].metadata['original_text']=='One Miramar Street Apartments'
@@ -265,7 +310,7 @@ def test_google_discovery_coordinates_and_addresses_never_enter_saved_state(monk
     from backend.agent import places
     source=PlacesDiscovery();monkeypatch.setattr(places,'discovery',source)
     results=source.present({'places':[{'id':'ChIJ_example','displayName':{'text':'GOOGLE_ONLY_NAME'},
-        'formattedAddress':'GOOGLE_ONLY_ADDRESS','location':{'latitude':1,'longitude':2}}]},'One Miramar Street Apartments')
+        'formattedAddress':'GOOGLE_ONLY_ADDRESS, San Diego, CA 92121, USA','location':{'latitude':1,'longitude':2}}]},'One Miramar Street Apartments')
     assert 'location' not in results['candidates'][0]
     assert not source.validate_choice(results['search_token'],'ChIJ_example','different original query')
     class Missing:

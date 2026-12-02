@@ -98,7 +98,12 @@ class PlaceChoice(Model):
 
 
 class ChatTurn(Model):
-    action: Literal['ask','confirm','correct','clarify','cancel','choose_candidates','choose_place','select_manual_locations']='ask'
+    # 'message' = free text whose operation (new query / follow-up / correction /
+    # clarification) the server classifies and validates; see routing.py.
+    action: Literal['ask','message','confirm','correct','clarify','cancel','choose_candidates','choose_place','select_manual_locations']='ask'
+    # Explicit operation for 'ask': 'new_query' never becomes a follow-up of an
+    # earlier analysis; 'followup' modifies the completed analysis.
+    operation: Literal['new_query','followup'] | None = None
     message: str | None=Field(default=None,max_length=4000)
     conversation_id: str | None=Field(default=None,max_length=100)
     session_id: str | None=Field(default=None,pattern=r'^[0-9a-f]{32}$')
@@ -148,3 +153,18 @@ class ChatResponse(Model):
     visualization: MapVisualization | None = None
     selected_place_ids: dict[str,str] = Field(default_factory=dict)
     confirmation_edits: ConfirmationEdits | None = None
+    # Set only when the server could not determine how a message relates to
+    # the current conversation; no state changed. The UI offers these choices.
+    routing_choices: list[Literal['new_query','followup','correction','clarification']] = Field(default_factory=list)
+    # How the server routed this message (new_query/followup/correction/clarification).
+    operation: str | None = None
+    # Transient Google Places discovery per location ID: identity only (name,
+    # formatted address, place_id, attributions), never coordinates. Returned in
+    # this HTTP response only; stripped from every persisted/checkpointed copy.
+    place_candidates: dict[str,dict] = Field(default_factory=dict)
+
+
+class RouteOutput(Model):
+    operation: Literal['new_query','followup','correction','clarification','ambiguous']
+    target_location_id: Literal['A','B'] | None
+    evidence_quote: str | None

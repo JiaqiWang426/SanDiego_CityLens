@@ -83,6 +83,15 @@ class BrowserStore:
                     main_category='Roads & Sidewalks',sub_category='Pothole',classification_method='service_default')
 
 
+def new_query_classifier(quote='9237 Regents Rd'):
+    """Scripted turn router: the real classifier is a model call."""
+    from backend.agent.location_models import RouteOutput
+    async def classify(message,state):
+        found=next((q for q in (quote,'4106 Sorrento Valley Blvd') if q in message),None)
+        return RouteOutput(operation='new_query' if found else 'ambiguous',target_location_id=None,evidence_quote=found)
+    return classify
+
+
 def test_agent_first_browser_map_scope_candidates_and_responsive_layout(monkeypatch):
     edge=Path(os.environ.get('PROGRAMFILES(X86)', 'C:/Program Files (x86)')) / 'Microsoft/Edge/Application/msedge.exe'
     if not edge.exists():
@@ -91,6 +100,7 @@ def test_agent_first_browser_map_scope_candidates_and_responsive_layout(monkeypa
     from backend.agent_tests.test_location_flow import Geocoder
     current=make_agent([conventional(),conventional('3969 Miramar St','B')])
     current.model.plan_viewport=AsyncMock(return_value=plan())
+    current.model.classify_turn=new_query_classifier()
     settings=Settings(google_maps_browser_api_key='mock-browser-key',openai_api_key='test-only',model='mock')
     monkeypatch.setattr(Settings,'from_env',classmethod(lambda cls:settings))
     fixture=BrowserStore()
@@ -174,9 +184,11 @@ def test_open_map_fallback_without_google_browser_key(monkeypatch):
     if not edge.exists():
         pytest.skip('Optional browser test requires installed Microsoft Edge.')
     from backend.agent_tests.test_agent_ux import make_agent,conventional,entity
+    from backend.agent_tests.test_location_flow import Geocoder
     from backend.agent.user_geocoding import AddressResolution
     current=make_agent([conventional(),conventional('3969 Miramar St','B')])
     current.model.plan_viewport=AsyncMock(return_value=plan())
+    current.model.classify_turn=new_query_classifier()
     settings=Settings(google_places_api_key='server-only',openai_api_key='test-only',model='mock')
     monkeypatch.setattr(Settings,'from_env',classmethod(lambda cls:settings))
     fixture=BrowserStore()
@@ -199,8 +211,9 @@ def test_open_map_fallback_without_google_browser_key(monkeypatch):
             browser=pw.chromium.launch(channel='msedge',headless=True)
             page=browser.new_page(viewport={'width':1440,'height':1000})
             page.set_default_timeout(10000)
-            errors=[]; google=[]
+            errors=[]; google=[]; requests=[]
             page.on('pageerror',lambda error:errors.append(str(error)))
+            page.on('request',lambda request:requests.append(request.post_data_json) if request.url.endswith('/api/v1/agent/chat') else None)
             page.on('request',lambda request:google.append(request.url) if 'googleapis' in request.url else None)
             page.route('https://tile.openstreetmap.org/**',lambda route:route.abort())
             page.goto(f'http://127.0.0.1:{port}/')
@@ -217,17 +230,62 @@ def test_open_map_fallback_without_google_browser_key(monkeypatch):
             page.locator('.assistant-message h2').filter(has_text='Location comparison').wait_for()
             assert page.evaluate('window.CityLensExplorer.map.analysis.getLayers().map(l=>l.getRadius())')==[500,500]
             assert current.tools.calls[0].radius_meters==500
-            # Unresolved building name: manual pin offered, Google search disabled without a Google map.
+            # Unresolved building name with server-side Places configured: the
+            # lookup runs automatically and renders as a text-only panel beside
+            # (never on) the Leaflet map. No browser Maps key, no googleapis call.
             class Missing:
                 def resolve(self,address):return AddressResolution('no_match',[])
+            from backend.agent.places import PlacesDiscovery
+            searched=[]
+            def fake_places(self,text,key,with_location=False):
+                searched.append(text)
+                return self.present({'places':[{'id':'ChIJminiTest','displayName':{'text':'One Miramar Street Apartments'},
+                    'formattedAddress':'1 Miramar St, La Jolla, CA 92037, USA','googleMapsUri':'https://maps.google.com/?cid=7',
+                    'attributions':[]}]},text)
+            monkeypatch.setattr(PlacesDiscovery,'search',fake_places)
             named=make_agent([entity('One Miramar Street Apartments')],Missing())
+            named.settings=Settings(google_places_api_key='server-only')
             app.dependency_overrides[get_agent]=lambda:named
             page.locator('#new-investigation').click()
             page.locator('#chat-input').fill('Find traffic collisions near One Miramar Street Apartments in 2026.')
             page.locator('#chat-send').click()
-            page.get_by_role('button',name='Pick on independent map').wait_for()
-            assert page.get_by_role('button',name='Search Google Places').is_disabled()
+            panel=page.locator('#pending-card .places-results')
+            panel.wait_for()
+            assert searched==['One Miramar Street Apartments']
+            assert '1 Miramar St, La Jolla' in panel.inner_text() and panel.locator('.google-attribution').last.inner_text()=='Google Maps' and panel.locator('.candidate-attribution').inner_text()=='Source: Google Maps'
+            assert page.locator('#map .places-results').count()==0 and page.locator('#map').inner_text().find('Miramar St, La Jolla')<0
+            assert page.evaluate('window.CityLensExplorer.map.analysis.getLayers().length')==0
+            assert not page.get_by_role('button',name='Search Google Places').is_disabled()
+            page.get_by_role('button',name='Select this place').click()
+            page.locator('.places-chosen').filter(has_text='1 Miramar St, La Jolla').wait_for()
+            assert requests[-1]['action']=='choose_place' and requests[-1]['place_choices']['A']['place_id']=='ChIJminiTest'
+            assert page.get_by_role('button',name='Pick on independent map').is_visible()
             assert named.tools.calls==[]
+            assert 'google_maps_browser_api_key' not in str(requests) and 'server-only' not in page.content()
+            # P0: a complete new question after a failed location check starts
+            # a new query in the same chat; it is not a correction of location A.
+            from backend.agent.models import Plan
+            from backend.agent_tests.test_location_flow import interpretation as street_interpretation, proposal
+            from backend.agent.location_models import AddressProposal
+            named.model.classify_turn=new_query_classifier()
+            sorrento=AddressProposal(id='A',source_quote='4106 Sorrento Valley Blvd',house_number='4106',street_name='Sorrento Valley',
+                street_suffix='Blvd',direction='S',city='San Diego',state='CA')
+            named.model.output=street_interpretation([sorrento],plan=Plan(intent='location_summary',tools=['count_service_requests']).model_dump(),
+                time_range=dict(start='2026-03-01T00:00:00-08:00',end='2026-04-01T00:00:00-07:00',calendar_timezone='America/Los_Angeles'))
+            named.model.correct_locations=AsyncMock(side_effect=AssertionError('must not be a correction'))
+            named.conversations.geocoder=Geocoder()
+            page.locator('#chat-input').fill('Count Get It Done service requests within 800 meters of 4106 Sorrento Valley Blvd, San Diego, CA 92121, during March 2026.')
+            page.locator('#chat-send').click()
+            page.locator('.assistant-message h2').filter(has_text='Location investigation').wait_for()
+            assert page.locator('.retired-check').filter(has_text='One Miramar Street Apartments').count()==2  # before and after the place choice
+            assert page.locator('#pending-card').is_hidden()
+            assert [c.name for c in named.tools.calls]==['count_service_requests']
+            assert requests[-1]['action']=='message'
+            # An unclassifiable message offers an explicit choice and changes nothing.
+            page.locator('#chat-input').fill('and the other one?')
+            page.locator('#chat-send').click()
+            page.get_by_role('button',name='Start a new investigation').wait_for()
+            assert len(named.tools.calls)==1
             assert google==[] and errors==[]
             browser.close()
     finally:
