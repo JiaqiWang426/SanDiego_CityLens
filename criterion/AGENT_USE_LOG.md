@@ -20,13 +20,3 @@
 - **How we discovered it:** We manually compared the agent's response with the map and the SQL-based count. The inconsistency was visible during end-to-end testing, even though the individual components appeared to function.
 - **Follow-up:** We identified the need to align the map and statistical query scopes, including spatial boundaries, date filters, dataset selection, and aggregation behavior. The case demonstrated that validating an API response alone is insufficient; the corresponding UI state must also be checked. Final resolution should be supported by a regression test or a documented end-to-end check.
 
-## 3. Independent validation and human oversight
-
-AI-generated suggestions and code were treated as drafts rather than evidence of correctness. Our validation approach included:
-
-- Comparing classification and aggregation results with independent pandas or SQL calculations.
-- Comparing spatial query results with independently constructed SQL queries.
-- Manually exercising realistic natural-language queries and inspecting their map interactions and supporting evidence.
-- Reviewing changes against functional requirements, data-source constraints, and expected behavior before accepting them.
-
-The team retained responsibility for design decisions, code review, testing, and the interpretation of results. An AI-generated explanation or audit was not considered sufficient on its own to establish that an acceptance criterion had been met.
