@@ -1,0 +1,71 @@
+{
+  "recorded_at": "2026-12-02T18:30:28.572802+00:00",
+  "git_commit": "02dc6015f10815d791853422926f3549900efc29",
+  "git_worktree_dirty": true,
+  "host": {
+    "os": "Windows-11-10.0.26200-SP0",
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "logical_cpus": 24,
+    "ram_gib": 31.7,
+    "disks": "[{\"FriendlyName\":\"WD Blue SN5000 1TB\",\"MediaType\":\"SSD\"},{\"FriendlyName\":\"Msft Virtual Disk\",\"MediaType\":\"SSD\"},{\"FriendlyName\":\"SK hynix PCB01 HFS001TFM9X187N\",\"MediaType\":\"SSD\"}]"
+  },
+  "python": "3.13.14",
+  "packages": {
+    "psycopg": "3.3.9",
+    "fastapi": "0.163.1",
+    "httpx": "0.28.1",
+    "pydantic": "2.14.3",
+    "langgraph": "1.2.22",
+    "openai": "2.54.0",
+    "numpy": "2.5.5",
+    "matplotlib": "3.11.2"
+  },
+  "docker": {
+    "server": "29.3.1",
+    "os": "Docker Desktop",
+    "kernel": "6.6.87.2-microsoft-standard-WSL2",
+    "cpus": 24,
+    "mem_gib": 15.5
+  },
+  "database": {
+    "image": "postgis/postgis:17-3.5",
+    "postgres": "PostgreSQL 17.5 (Debian 17.5-1.pgdg110+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 10.2.1-6) 10.2.1 20210110, 64-bit",
+    "postgis": "3.5.2",
+    "settings": {
+      "effective_cache_size": "5242888kB",
+      "jit": "on",
+      "max_parallel_workers_per_gather": "2",
+      "random_page_cost": "4",
+      "shared_buffers": "163848kB",
+      "work_mem": "4096kB"
+    },
+    "full_size_table_sizes": {
+      "ingestions": "32 kB",
+      "collision_source_rows": "44 MB",
+      "service_requests": "704 MB",
+      "collision_imports": "32 kB",
+      "traffic_collisions": "148 MB",
+      "service_category_mappings": "48 kB",
+      "service_category_rules": "112 kB"
+    },
+    "storage": "Docker named volume citylens_bench_pgdata (WSL2 ext4)"
+  },
+  "llm": {
+    "provider": "OpenAI Responses API",
+    "model": "gpt-5.4-mini"
+  },
+  "geocoder": "US Census Geocoder (public), SanGIS fallback; no Google/POI keys in benchmark settings",
+  "sampling": {
+    "seed": 20261202,
+    "method": "nested simple random sample of CSV rows, original order preserved"
+  },
+  "repetitions": {
+    "build_warmup": 1,
+    "build_runs": 5,
+    "warmup": 5,
+    "runs": 30,
+    "live_warmup": 2,
+    "live_runs": 30
+  },
+  "timer": "time.perf_counter, client side, in-process ASGI for HTTP endpoints"
+}

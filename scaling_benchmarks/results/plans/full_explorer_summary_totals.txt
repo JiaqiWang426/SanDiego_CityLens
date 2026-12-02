@@ -1,0 +1,18 @@
+Aggregate  (cost=58873.40..58873.41 rows=1 width=24) (actual time=133.250..133.253 rows=1 loops=1)
+  Buffers: shared hit=297 read=5326, temp read=3180 written=3186
+  ->  Sort  (cost=58868.72..58869.11 rows=156 width=773) (actual time=109.326..119.323 rows=31667 loops=1)
+        Sort Key: (NULLIF(regexp_replace(btrim((service_requests.raw_record ->> 'comm_plan_name'::text)), '\s+'::text, ' '::text, 'g'::text), ''::text))
+        Sort Method: external merge  Disk: 25440kB
+        Buffers: shared hit=297 read=5326, temp read=3180 written=3186
+        ->  Bitmap Heap Scan on service_requests  (cost=983.60..58863.04 rows=156 width=773) (actual time=4.253..73.805 rows=31667 loops=1)
+              Recheck Cond: ((requested_at >= '2026-01-01 08:00:00+00'::timestamp with time zone) AND (requested_at < '2027-01-01 08:00:00+00'::timestamp with time zone))
+              Filter: ((raw_record ->> 'council_district'::text) = '1'::text)
+              Heap Blocks: exact=5376
+              Buffers: shared hit=294 read=5326
+              ->  Bitmap Index Scan on service_requests_requested_idx  (cost=0.00..983.56 rows=31114 width=0) (actual time=3.363..3.364 rows=31667 loops=1)
+                    Index Cond: ((requested_at >= '2026-01-01 08:00:00+00'::timestamp with time zone) AND (requested_at < '2027-01-01 08:00:00+00'::timestamp with time zone))
+                    Buffers: shared hit=2 read=171
+Planning:
+  Buffers: shared hit=201 read=12 dirtied=2
+Planning Time: 0.890 ms
+Execution Time: 138.154 ms

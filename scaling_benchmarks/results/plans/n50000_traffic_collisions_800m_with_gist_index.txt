@@ -1,0 +1,19 @@
+GroupAggregate  (cost=4775.40..4775.52 rows=5 width=24) (actual time=0.498..0.516 rows=75 loops=1)
+  Group Key: (date_trunc('month'::text, occurred_at, 'America/Los_Angeles'::text))
+  Buffers: shared hit=249
+  ->  Sort  (cost=4775.40..4775.42 rows=5 width=40) (actual time=0.496..0.500 rows=149 loops=1)
+        Sort Key: (date_trunc('month'::text, occurred_at, 'America/Los_Angeles'::text))
+        Sort Method: quicksort  Memory: 33kB
+        Buffers: shared hit=249
+        ->  Bitmap Heap Scan on traffic_collisions c  (cost=18.64..4775.35 rows=5 width=40) (actual time=0.109..0.477 rows=149 loops=1)
+              Filter: ((occurred_at >= '2015-01-01 08:00:00+00'::timestamp with time zone) AND (occurred_at < '2027-01-01 08:00:00+00'::timestamp with time zone) AND st_dwithin(location, '0101000020E6100000A3135333B54F5DC08822CDED98674040'::geography, '800'::double precision, true))
+              Rows Removed by Filter: 87
+              Heap Blocks: exact=233
+              Buffers: shared hit=249
+              ->  Bitmap Index Scan on collision_location_idx  (cost=0.00..18.64 rows=298 width=0) (actual time=0.081..0.081 rows=236 loops=1)
+                    Index Cond: (location && _st_expand('0101000020E6100000A3135333B54F5DC08822CDED98674040'::geography, '800'::double precision))
+                    Buffers: shared hit=16
+Planning:
+  Buffers: shared hit=8 read=1
+Planning Time: 0.427 ms
+Execution Time: 0.537 ms

@@ -1,0 +1,18 @@
+Limit  (cost=58878.89..58878.94 rows=20 width=308) (actual time=200.430..200.437 rows=20 loops=1)
+  Buffers: shared hit=5672
+  ->  Sort  (cost=58878.89..58879.28 rows=156 width=308) (actual time=200.426..200.431 rows=20 loops=1)
+        Sort Key: ((service_requests.requested_at AT TIME ZONE 'America/Los_Angeles'::text)) DESC, service_requests.service_request_id
+        Sort Method: top-N heapsort  Memory: 31kB
+        Buffers: shared hit=5672
+        ->  Bitmap Heap Scan on service_requests  (cost=983.60..58874.74 rows=156 width=308) (actual time=3.091..188.397 rows=31667 loops=1)
+              Recheck Cond: ((requested_at >= '2026-01-01 08:00:00+00'::timestamp with time zone) AND (requested_at < '2027-01-01 08:00:00+00'::timestamp with time zone))
+              Filter: ((raw_record ->> 'council_district'::text) = '1'::text)
+              Heap Blocks: exact=5376
+              Buffers: shared hit=5669
+              ->  Bitmap Index Scan on service_requests_requested_idx  (cost=0.00..983.56 rows=31114 width=0) (actual time=2.041..2.042 rows=31667 loops=1)
+                    Index Cond: ((requested_at >= '2026-01-01 08:00:00+00'::timestamp with time zone) AND (requested_at < '2027-01-01 08:00:00+00'::timestamp with time zone))
+                    Buffers: shared hit=173
+Planning:
+  Buffers: shared hit=33 read=5
+Planning Time: 0.327 ms
+Execution Time: 208.461 ms

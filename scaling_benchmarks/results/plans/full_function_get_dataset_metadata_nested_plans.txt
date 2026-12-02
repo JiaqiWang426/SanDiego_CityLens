@@ -1,0 +1,118 @@
+duration: 525.786 ms  plan:
+Query Text: SELECT citylens.get_dataset_metadata('service_requests')
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=525.772..525.772 rows=1 loops=1)
+  Buffers: shared hit=32704 read=114686
+
+-----
+
+duration: 263.879 ms  plan:
+Query Text: SELECT jsonb_build_object(
+            'dataset_records',count(*),'dataset_located_records',count(*) FILTER(WHERE location IS NOT NULL AND NOT ST_IsEmpty(location::geometry)),
+            'dataset_unlocated_records',count(*) FILTER(WHERE location IS NULL OR ST_IsEmpty(location::geometry)),
+            'dataset_dated_records',count(requested_at),'dataset_observed_start',min(requested_at),'dataset_observed_end',max(requested_at))
+                   FROM citylens.service_requests
+Finalize Aggregate  (cost=110034.72..110034.74 rows=1 width=32) (actual time=263.875..263.876 rows=1 loops=1)
+  Buffers: shared hit=16351 read=57343
+  ->  Gather  (cost=110034.48..110034.69 rows=2 width=48) (actual time=263.833..263.836 rows=1 loops=1)
+        Workers Planned: 2
+        Workers Launched: 0
+        Buffers: shared hit=16351 read=57343
+        ->  Partial Aggregate  (cost=109034.48..109034.49 rows=1 width=48) (actual time=263.832..263.833 rows=1 loops=1)
+              Buffers: shared hit=16351 read=57343
+              ->  Parallel Seq Scan on service_requests  (cost=0.00..74956.16 rows=126216 width=40) (actual time=0.386..119.109 rows=303225 loops=1)
+                    Buffers: shared hit=16351 read=57343
+JIT:
+  Functions: 5
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 0.647 ms (Deform 0.095 ms), Inlining 0.000 ms, Optimization 0.256 ms, Emission 5.554 ms, Total 6.457 ms
+
+-----
+
+duration: 0.024 ms  plan:
+Query Text: SELECT imported_at,id                                     FROM citylens.ingestions
+            ORDER BY imported_at DESC NULLS LAST,id DESC LIMIT 1
+Limit  (cost=19.75..19.75 rows=1 width=16) (actual time=0.022..0.023 rows=1 loops=1)
+  Buffers: shared hit=1
+  ->  Sort  (cost=19.75..21.38 rows=650 width=16) (actual time=0.021..0.021 rows=1 loops=1)
+        Sort Key: imported_at DESC NULLS LAST, id DESC
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=1
+        ->  Seq Scan on ingestions  (cost=0.00..16.50 rows=650 width=16) (actual time=0.011..0.012 rows=1 loops=1)
+              Buffers: shared hit=1
+
+-----
+
+duration: 273.996 ms  plan:
+Query Text: SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id DESC),'[]'::jsonb)              FROM (
+            SELECT DISTINCT i.id,i.source_file,i.sha256,i.imported_at
+            FROM citylens.ingestions i JOIN citylens.service_requests r ON r.ingestion_id=i.id
+            ORDER BY i.id DESC LIMIT 101) t
+Aggregate  (cost=77640.42..77640.43 rows=1 width=32) (actual time=273.989..273.993 rows=1 loops=1)
+  Buffers: shared hit=16310 read=57385
+  ->  Subquery Scan on t  (cost=77613.32..77639.91 rows=101 width=112) (actual time=273.954..273.960 rows=1 loops=1)
+        Buffers: shared hit=16310 read=57385
+        ->  Limit  (cost=77613.32..77638.90 rows=101 width=80) (actual time=273.945..273.950 rows=1 loops=1)
+              Buffers: shared hit=16310 read=57385
+              ->  Unique  (cost=77613.32..77777.99 rows=650 width=80) (actual time=273.944..273.948 rows=1 loops=1)
+                    Buffers: shared hit=16310 read=57385
+                    ->  Gather Merge  (cost=77613.32..77764.99 rows=1300 width=80) (actual time=273.943..273.946 rows=1 loops=1)
+                          Workers Planned: 2
+                          Workers Launched: 0
+                          Buffers: shared hit=16310 read=57385
+                          ->  Sort  (cost=76613.29..76614.92 rows=650 width=80) (actual time=273.941..273.944 rows=1 loops=1)
+                                Sort Key: i.id DESC, i.source_file, i.sha256, i.imported_at
+                                Sort Method: quicksort  Memory: 25kB
+                                Buffers: shared hit=16310 read=57385
+                                ->  HashAggregate  (cost=76576.42..76582.92 rows=650 width=80) (actual time=273.932..273.937 rows=1 loops=1)
+                                      Group Key: i.id, i.source_file, i.sha256, i.imported_at
+                                      Batches: 1  Memory Usage: 49kB
+                                      Buffers: shared hit=16310 read=57385
+                                      ->  Hash Join  (cost=24.62..75314.26 rows=126216 width=80) (actual time=0.445..199.767 rows=303225 loops=1)
+                                            Hash Cond: (r.ingestion_id = i.id)
+                                            Buffers: shared hit=16310 read=57385
+                                            ->  Parallel Seq Scan on service_requests r  (cost=0.00..74956.16 rows=126216 width=8) (actual time=0.433..116.126 rows=303225 loops=1)
+                                                  Buffers: shared hit=16309 read=57385
+                                            ->  Hash  (cost=16.50..16.50 rows=650 width=80) (actual time=0.005..0.006 rows=1 loops=1)
+                                                  Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                  Buffers: shared hit=1
+                                                  ->  Seq Scan on ingestions i  (cost=0.00..16.50 rows=650 width=80) (actual time=0.003..0.003 rows=1 loops=1)
+                                                        Buffers: shared hit=1
+
+-----
+
+duration: 0.066 ms  plan:
+Query Text: stats || jsonb_build_object(
+        'domain',dataset_domain,
+        'dataset_id',CASE WHEN dataset_domain='service_requests' THEN 'get_it_done_requests' ELSE 'police_recorded_traffic_collisions' END,
+        'source_url',CASE WHEN dataset_domain='service_requests' THEN 'https://data.sandiego.gov/datasets/get-it-done-reports/' ELSE 'https://data.sandiego.gov/datasets/traffic-collisions/' END,
+        'last_successful_local_ingestion_at',last_ingested,
+        'source_updated_at',NULL,'source_publication_at',NULL,'source_freshness_verified',false,
+        'coverage_verified',false,'coverage_scope','dataset_wide_not_neighborhood',
+        'source_timestamp_status','not_recorded_for_imported_files',
+        'coordinate_presence_definition','non_null_non_empty_WGS84_point; does_not_verify_city_boundary_or_accuracy',
+        'geocoding_coverage',CASE WHEN dataset_domain='traffic_collisions' AND (stats->>'dataset_records')::bigint>0
+            THEN (stats->>'dataset_located_records')::numeric/(stats->>'dataset_records')::numeric ELSE NULL END,
+        'coordinate_coverage',CASE WHEN (stats->>'dataset_records')::bigint>0
+            THEN (stats->>'dataset_located_records')::numeric/(stats->>'dataset_records')::numeric ELSE NULL END,
+        'geocode_status_breakdown',statuses,'geocode_precision_breakdown',precision_counts,
+        'spatial_accuracy',CASE WHEN dataset_domain='traffic_collisions' THEN 'block_approximate (Census or SanGIS road block) or intersection_approximate (SanGIS junction); source numbers anonymized to blocks; not exact collision locations; see geocode_precision_breakdown'
+            ELSE 'source supplied coordinates; positional accuracy not independently verified' END,
+        'normalization_policy','current_records_upsert; absent rows retained; historical snapshots not complete',
+        'local_ingestion_timestamp_definition','max committed imported_at (transaction timestamp, not source update or exact completion time)',
+        'latest_import_id',latest_import_id,
+        'dataset_imports',(SELECT coalesce(jsonb_agg(value ORDER BY ord),'[]'::jsonb)
+            FROM jsonb_array_elements(imports) WITH ORDINALITY AS item(value,ord) WHERE ord<=100),
+        'dataset_imports_limit',100,'dataset_imports_truncated',jsonb_array_length(imports)>100,
+        'limitations',CASE WHEN dataset_domain='service_requests' THEN jsonb_build_array(
+            'Imported coverage must be checked per source file; no citywide completeness guarantee.',
+            'Counts are user-submitted reports, not maintenance work or completed repairs.',
+            'Source timezone assumed America/Los_Angeles; import dates and event dates are not source publication dates.')
+            ELSE jsonb_build_array('Police-recorded collisions only; many property-damage and freeway incidents absent.',
+            'Unlocated reports cannot be assigned to a radius; global coverage is not local coverage.',
+            'Approximate block or intersection locations make radius membership uncertain; event dates and local imports are not source updates.') END
+    )
+Result  (cost=1.35..1.44 rows=1 width=32) (actual time=0.063..0.064 rows=1 loops=1)
+  InitPlan 1
+    ->  Aggregate  (cost=1.34..1.35 rows=1 width=32) (actual time=0.015..0.016 rows=1 loops=1)
+          ->  Function Scan on jsonb_array_elements item  (cost=0.00..1.25 rows=33 width=40) (actual time=0.006..0.007 rows=1 loops=1)
+                Filter: (ord <= 100)

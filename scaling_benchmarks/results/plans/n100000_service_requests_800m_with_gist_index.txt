@@ -1,0 +1,20 @@
+Finalize Aggregate  (cost=71514.32..71514.33 rows=1 width=8) (actual time=13.323..15.697 rows=1 loops=1)
+  Buffers: shared hit=7204 read=50
+  ->  Gather  (cost=71514.11..71514.32 rows=2 width=8) (actual time=9.764..15.691 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=7204 read=50
+        ->  Partial Aggregate  (cost=70514.11..70514.12 rows=1 width=8) (actual time=6.789..6.789 rows=1 loops=3)
+              Buffers: shared hit=7204 read=50
+              ->  Parallel Bitmap Heap Scan on service_requests r  (cost=722.20..70514.10 rows=4 width=0) (actual time=4.322..6.729 rows=1929 loops=3)
+                    Filter: ((requested_at >= '2015-01-01 08:00:00+00'::timestamp with time zone) AND (requested_at < '2027-01-01 08:00:00+00'::timestamp with time zone) AND st_dwithin(location, '0101000020E6100000A3135333B54F5DC08822CDED98674040'::geography, '800'::double precision, true))
+                    Rows Removed by Filter: 1263
+                    Heap Blocks: exact=6250
+                    Buffers: shared hit=7204 read=50
+                    ->  Bitmap Index Scan on service_requests_location_idx  (cost=0.00..722.20 rows=9839 width=0) (actual time=1.616..1.617 rows=9577 loops=1)
+                          Index Cond: (location && _st_expand('0101000020E6100000A3135333B54F5DC08822CDED98674040'::geography, '800'::double precision))
+                          Buffers: shared hit=248
+Planning:
+  Buffers: shared hit=8
+Planning Time: 0.958 ms
+Execution Time: 15.726 ms

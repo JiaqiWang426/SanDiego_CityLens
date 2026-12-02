@@ -1,53 +1,122 @@
-# Scaling and Performance
+# Scaling and Performance Evaluation
 
-**San Diego CityLens | DSC 200 | M3 criterion 3 (5 points)**
+**San Diego CityLens | DSC 200 | M3 criterion 2 (8 points)**
 
-## 1. Evidence currently available
+## 1. Performance budget and methodology
 
-| Workload | Documented scale/result | Interpretation |
-|---|---|---|
-| Service-request classification | 303,225 stored requests; full agreement with Python rules | Realistic-size correctness check, not timing. |
-| District 1 / 2026 Explorer | 31,667 records | Realistic scoped workload. |
-| Historical collision geocoding | 78,494 reports; 68,068 located | Realistic data volume and coverage, not throughput. |
-| Isolated database/browser regression | 684 passed in 120 s (Nov 29) | Whole-suite elapsed time, not query latency. |
-| Map visualization | Individual points up to 700 visible matches; aggregation above threshold (design behavior to confirm on final build) | Bounds display complexity; does not cap analytical counts. |
+We measured the production data-processing pipeline, database tools, Explorer API, geocoding resolver, and Agent at realistic data sizes. No original M2 latency budget was located in the reviewed evidence; the budgets below are evaluation-stage targets, not verified M2 commitments.
 
-Sources: Explorer integration report, backend README and Nov 29 Agent UX redesign report. No size-dependent timing series or original M2 latency budget was located in the reviewed evidence. Therefore scaling compliance is **not yet demonstrated**. The following protocol is intended to complete the measurement, not to represent completed experiments.
+The benchmark used nested random samples of real CSV records (seed `20261202`): 1,000, 10,000, 50,000, 100,000, and the full dataset (303,226 raw service-request rows, 303,225 unique IDs, and 78,494 traffic collision records). Collision samples were capped at their actual full size. No synthetic records were added.
 
-## 2. Scaling design and expected bottlenecks
+The production implementation was exercised in an isolated PostgreSQL/PostGIS benchmark container (`postgis/postgis:17-3.5`). Offline operations used one warm-up and five measured runs; interactive database and API scenarios used five warm-ups and 30 measured runs. Live geocoding used 36 measured addresses, and live Agent evaluation used 30 measured turns, each after two warm-ups. We assess offline operations by median runtime and interactive operations by P95 latency. For operations with multiple scenarios, budget compliance uses the worst scenario's relevant statistic at full scale.
 
-| Step | Design | Expected behavior / limitation |
-|---|---|---|
-| Import and classification | Deterministic rule mapping and relational storage | Approximately linear input work for fixed rules; index maintenance and I/O add overhead. |
-| Spatial filtering | PostgreSQL/PostGIS, spatial predicates and indexes where applicable | Selective queries can avoid a full scan; broad radii or low selectivity can approach scanning much of the table. Confirm with query plans. |
-| Statistics | Server-side aggregation over full matching population | Cost depends on matches, grouping cardinality and query plan, not displayed marker count. |
-| Map Explorer | Viewport queries, point/cluster switching, paginated records | Reduces transfer and browser rendering; aggregation can still require substantial server work. |
-| Agent | Bounded tool calls, rows and retries; structured model calls | External model latency, geocoding and sequential tool calls can dominate end-to-end time. |
-| Historical geocoding | Batch requests, local topology and guarded updates | Provider limits, cache behavior, ambiguity and review constrain throughput. |
+## 2. Scaling with data size
 
-At 10× the current service-request size (~3.03 million records), import and broad aggregations are likely to require more work. Indexed selective searches may grow more slowly, while the map display remains bounded by its aggregation policy. These are hypotheses, not measured speedups.
+### Offline processing (median, seconds)
 
-## 3. Reproducible benchmark protocol
+| Operation | 1K | 10K | 50K | 100K | Full |
+|---|---:|---:|---:|---:|---:|
+| Data cleaning and classification | 0.22 | 0.61 | 2.43 | 4.67 | 18.70 |
+| Database construction | 1.06 | 2.09 | 6.75 | 11.85 | 30.15 |
 
-Use a disposable database, never modify production/development imports for benchmarking. Record CPU, RAM, OS, PostgreSQL/PostGIS version, storage, dataset snapshot, commit SHA and index definitions. Keep query scope fixed across sizes and report matching-row counts. Use deterministic subsets (or clearly labeled synthetic expansion for 10×), identical schema and indexes, and refresh database statistics after loading.
+Both operations show broadly near-linear growth over the tested range, with fixed initialization overhead and some variation at larger sizes. At full scale, SQL classification backfill (14.07 s) and indexed upsert (5.97 s) are major database-build costs. The complete database build remains well within its two-minute target.
 
-Recommended sizes: 10,000; 31,667; 100,000; 303,225 service requests. For collisions, use 10,000; 40,000; 78,494 records. Test both selective and broad filters. Run five warmups and at least 20 measured repetitions per configuration; report median and p95. Separate cold-start observations, if collected, from warmed runs.
+### Interactive operations (P95, milliseconds)
 
-Measure import/classification wall time; fixed-radius service and collision counts; monthly/category aggregation; Explorer viewport API latency and returned payload size; and optionally live Agent latency with separate provider/tool timing. Capture `EXPLAIN (ANALYZE, BUFFERS)` for the actual read-only SQL queries. For API measurements use the same endpoint and parameters on each isolated database. Record errors rather than dropping them from timing summaries.
+The table follows representative scenarios consistently across tiers; each is the worst scenario for its operation at full scale.
 
-## 4. Results table (pending execution)
+| Operation / scenario | 1K | 10K | 50K | 100K | Full |
+|---|---:|---:|---:|---:|---:|
+| Dashboard filtering (default requests) | 68.55 | 83.24 | 109.16 | 152.63 | 289.90 |
+| Statistical aggregation (default summary) | 81.13 | 91.77 | 125.61 | 191.77 | 374.26 |
+| Map viewport and clustering (zoom 13) | 79.97 | 82.61 | 112.14 | 123.76 | 194.16 |
+| Spatial aggregation (service requests, 800 m) | 72.88 | 91.44 | 147.64 | 222.49 | 553.94 |
 
-| Rows | Import (s) | Spatial count p50/p95 (ms) | Aggregation p50/p95 (ms) | Viewport p50/p95 (ms) | Response bytes |
-|---:|---|---|---|---|---|
-| 10,000 | Not measured | Not measured | Not measured | Not measured | Not measured |
-| 31,667 | Not measured | Not measured | Not measured | Not measured | Not measured |
-| 100,000 | Not measured | Not measured | Not measured | Not measured | Not measured |
-| 303,225 | Not measured | Not measured | Not measured | Not measured | Not measured |
+Explorer filtering, aggregation, and map queries remain within their respective budgets at full scale. Spatial aggregation grows more substantially and exceeds its target because of repeated metadata retrieval (Section 4).
 
-For each main operation, plot data size versus median/p95 time, identify the slowest step, and explain observed changes using query plans or profiling. Save raw timing CSV and plans alongside this document. For live Agent tests report request count, errors, model and provider configuration, and end-to-end latency separately.
+### Agent scaling (mocked LLM)
 
-## 5. Performance budget
+To isolate backend scaling from external model latency, the benchmark used a recording stub model with real SQL execution. These measurements are not live LLM response times.
 
-The Agent specification documents a 10-second read-only query timeout and configurable request budgets. A timeout is a safety limit, not evidence of meeting an interactive latency target. Recover the actual M2 performance budget and compare each measured metric to it; do not introduce new thresholds as if they were original requirements.
+| Scenario (median, ms) | 1K | 10K | 50K | 100K | Full |
+|---|---:|---:|---:|---:|---:|
+| Request count | 62.70 | 72.97 | 151.01 | 214.73 | 522.02 |
+| Service breakdown | 74.33 | 87.65 | 154.50 | 219.95 | 450.03 |
+| Collision trend | 106.83 | 139.66 | 237.08 | 295.08 | 306.97 |
+| Two-location comparison | 299.13 | 409.24 | 659.61 | 950.48 | 1,530.62 |
 
-**Conclusion:** the implementation has evidence of processing realistic datasets and employs bounded map rendering and database-side analysis. Whether it meets the M2 scaling/performance criterion remains unverified until the benchmark and budget comparison are completed.
+Database-side aggregation limits the growth of tool-result payloads: the median count result increases from 25 to 28 bytes and the service breakdown from 301 to 2,464 bytes as the service-request dataset grows from 1K to 303K records. Backend latency nevertheless increases, particularly for multi-location queries.
+
+## 3. Performance budget compliance
+
+**Seven of eight operations met their evaluation targets at full scale.**
+
+| Operation | Budget | Median | P95 | Result |
+|---|---:|---:|---:|---|
+| Data cleaning and classification | 60 s | 18.70 s | 19.12 s | PASS |
+| Database construction | 120 s | 30.15 s | 30.79 s | PASS |
+| Dashboard filtering | 500 ms | 251.31 ms | 289.90 ms | PASS |
+| Statistical aggregation | 1,000 ms | 337.90 ms | 374.26 ms | PASS |
+| PostGIS spatial queries | 500 ms | 499.44 ms | 553.94 ms | **FAIL** |
+| Map viewport and clustering | 500 ms | 148.55 ms | 194.16 ms | PASS |
+| Single-address geocoding | 3 s | 0.425 s | 0.719 s | PASS |
+| End-to-end Agent query | 10 s | 5.14 s | 6.64 s | PASS |
+
+Geocoding latency is independent of database size. The live resolver uniquely resolved 31 of 36 addresses (28 via Census and three via SanGIS fallback); one required confirmation, two had no match, and two were invalid or out of scope. All outcomes are included in the latency measurement.
+
+The live Agent was evaluated at full scale using OpenAI and Census. Of 30 attempted turns, 28 completed (recorded as `complete:partial`) and two were rejected by the Agent validator. The rejected turns are included in the reported latency statistics. Thus, the latency target was met for the measured workload, but this does not establish a 100% successful-answer rate.
+
+## 4. Bottleneck analysis and scalability mechanisms
+
+### Spatial query budget failure
+
+The service-request spatial aggregation exceeded its 500 ms P95 target by 53.94 ms (10.8%). Component measurements identify repeated dataset metadata retrieval as the primary bottleneck: spatial SQL itself takes approximately 32 ms at full scale, whereas `get_dataset_metadata()` takes 438.47 ms (median) and performs two full sequential scans of the service-request table on each `DatabaseTools.execute()` call. A GiST bitmap scan is used for the spatial SQL itself.
+
+A proposed improvement is to precompute or cache dataset metadata and refresh it when data changes. This optimization has not been implemented or benchmarked as part of these results.
+
+### Spatial indexing
+
+The GiST index A/B experiment measured the same SQL functions with and without the index in an isolated database.
+
+| Service-request dataset size | With GiST (median ms) | Without GiST (median ms) |
+|---|---:|---:|
+| 1K | 1.08 | 1.81 |
+| 10K | 2.37 | 13.73 |
+| 50K | 13.00 | 47.06 |
+| 100K | 13.76 | 98.47 |
+| Full | 83.88 | 361.04 |
+
+At full scale the indexed service-request workload is 4.30× faster (76.8% lower median latency). The collision workload does not show the same improvement: 173.90 ms with the index versus 154.34 ms without it. Index benefits therefore depend on the workload; the collision result requires further execution-plan analysis rather than a universal indexing-speedup claim.
+
+### Viewport-based loading and clustering
+
+The map queries only records in the current viewport and switches to server-side grid clustering above 700 visible records. At full scale, the zoom-11 service-request scenario represents a median of 31,667 visible records with only 27 clusters. The zoom-15 scenario represents 13,853 visible records with 389 clusters and a median response payload of approximately 23.5 KB. This reduces response size and the number of objects passed to the frontend. The worst tested map P95 is 194.16 ms, within the 500 ms budget.
+
+### Live Agent latency
+
+| Component | Median latency |
+|---|---:|
+| LLM interpretation | 2.73 s |
+| LLM response composition | 1.46 s |
+| Geocoding | 0.66 s |
+| Database tools | 0.39 s |
+| Other orchestration | 0.02 s |
+
+LLM interpretation and response composition dominate the measured live Agent latency. The component medians are calculated separately and need not sum to the end-to-end median. Database-side aggregation helps limit the data transferred to the model even as the underlying database grows.
+
+## 5. Reproducibility and limitations
+
+Benchmark implementation and recorded evidence are located in [`benchmarks/`](../benchmarks/). See the [benchmark README](../benchmarks/README.md) for setup, sampling, isolated database configuration, and live API requirements. Run from the repository root after completing the documented setup:
+
+```powershell
+.\.venv\Scripts\python.exe benchmarks\run_benchmarks.py --phases all --skip-live
+.\.venv\Scripts\python.exe benchmarks\run_benchmarks.py --phases all
+```
+
+The first command excludes external live API calls; the second runs the full benchmark. The recorded summary evidence is in [`scaling_results.csv`](../benchmarks/results/scaling_results.csv) and [`budget_compliance.csv`](../benchmarks/results/budget_compliance.csv). Running the benchmark again may overwrite recorded phase outputs.
+
+Limitations: HTTP endpoints were measured through in-process ASGI, excluding network transport and browser rendering. Live Agent and geocoding latency depend on external providers; only the mocked Agent workload was measured across all data sizes. The tested workloads and one benchmark environment do not establish concurrent-user capacity, general provider reliability, or asymptotic time complexity. The original M2 budget and the timing of budget definition could not be independently verified from the supplied evidence. This report summarizes recorded benchmark results, not a fresh execution of the final submission commit.
+
+## Conclusion
+
+The benchmark demonstrates practical scalability on the complete real dataset for the measured workloads. Seven of eight performance targets were met. The remaining spatial-query target was missed by 10.8%, with repeated metadata scans identified as the main bottleneck and caching or precomputation identified as a concrete next optimization.

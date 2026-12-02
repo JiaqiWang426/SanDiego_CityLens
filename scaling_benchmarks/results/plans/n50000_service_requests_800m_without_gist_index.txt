@@ -1,0 +1,20 @@
+Finalize Aggregate  (cost=273880.39..273880.40 rows=1 width=8) (actual time=32.178..37.049 rows=1 loops=1)
+  Buffers: shared hit=7278 read=5683
+  ->  Gather  (cost=273880.17..273880.38 rows=2 width=8) (actual time=32.046..37.020 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=7278 read=5683
+        ->  Partial Aggregate  (cost=272880.17..272880.18 rows=1 width=8) (actual time=20.728..20.729 rows=1 loops=3)
+              Buffers: shared hit=7278 read=5683
+              ->  Parallel Seq Scan on service_requests r  (cost=0.00..272880.17 rows=2 width=0) (actual time=7.168..20.667 rows=981 loops=3)
+                    Filter: ((requested_at >= '2015-01-01 08:00:00+00'::timestamp with time zone) AND (requested_at < '2027-01-01 08:00:00+00'::timestamp with time zone) AND st_dwithin(location, '0101000020E6100000A3135333B54F5DC08822CDED98674040'::geography, '800'::double precision, true))
+                    Rows Removed by Filter: 15686
+                    Buffers: shared hit=7278 read=5683
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.224 ms
+JIT:
+  Functions: 14
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 0.517 ms (Deform 0.128 ms), Inlining 0.000 ms, Optimization 0.352 ms, Emission 6.316 ms, Total 7.186 ms
+Execution Time: 48.305 ms

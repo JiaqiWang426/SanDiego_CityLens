@@ -1,0 +1,19 @@
+GroupAggregate  (cost=76686.76..76686.78 rows=1 width=24) (actual time=11.909..13.762 rows=32 loops=1)
+  Group Key: (date_trunc('month'::text, occurred_at, 'America/Los_Angeles'::text))
+  Buffers: shared hit=1488 read=984
+  ->  Sort  (cost=76686.76..76686.76 rows=1 width=40) (actual time=11.904..13.752 rows=38 loops=1)
+        Sort Key: (date_trunc('month'::text, occurred_at, 'America/Los_Angeles'::text))
+        Sort Method: quicksort  Memory: 27kB
+        Buffers: shared hit=1488 read=984
+        ->  Gather  (cost=1000.00..76686.75 rows=1 width=40) (actual time=4.105..13.740 rows=38 loops=1)
+              Workers Planned: 1
+              Workers Launched: 1
+              Buffers: shared hit=1488 read=984
+              ->  Parallel Seq Scan on traffic_collisions c  (cost=0.00..75686.65 rows=1 width=40) (actual time=4.182..7.688 rows=19 loops=2)
+                    Filter: ((occurred_at >= '2015-01-01 08:00:00+00'::timestamp with time zone) AND (occurred_at < '2027-01-01 08:00:00+00'::timestamp with time zone) AND st_dwithin(location, '0101000020E6100000A3135333B54F5DC08822CDED98674040'::geography, '800'::double precision, true))
+                    Rows Removed by Filter: 4981
+                    Buffers: shared hit=1488 read=984
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.187 ms
+Execution Time: 13.785 ms

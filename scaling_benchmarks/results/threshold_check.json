@@ -1,0 +1,19 @@
+{
+  "tier": "full",
+  "threshold": 700,
+  "at_or_below": {
+    "half_width_deg": 0.005467159080505371,
+    "total": 700,
+    "mode": "points",
+    "items": 700,
+    "rendered_records": 700
+  },
+  "above": {
+    "half_width_deg": 0.005468112564086914,
+    "total": 701,
+    "mode": "clusters",
+    "items": 69,
+    "rendered_records": 701
+  },
+  "passed": true
+}

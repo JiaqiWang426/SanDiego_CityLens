@@ -1,0 +1,61 @@
+duration: 112.072 ms  plan:
+Query Text: SELECT * FROM citylens.aggregate_traffic_collisions($1,$2,$3,$4,800,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'month','America/Los_Angeles')
+Query Parameters: $1 = '2015-01-01 08:00:00+00', $2 = '2027-01-01 08:00:00+00', $3 = '32.80935452', $4 = '-117.2454346'
+Function Scan on aggregate_traffic_collisions  (cost=0.25..10.25 rows=1000 width=40) (actual time=112.049..112.052 rows=91 loops=1)
+  Buffers: shared hit=52992
+
+-----
+
+duration: 21.621 ms  plan:
+Query Text: period IS NULL OR period NOT IN ('day','week','month','quarter','year')
+        OR calendar_timezone IS NULL OR NOT EXISTS (
+            SELECT 1 FROM pg_timezone_names WHERE name=calendar_timezone)
+Result  (cost=2.50..2.52 rows=1 width=1) (actual time=21.616..21.617 rows=1 loops=1)
+  InitPlan 1
+    ->  Function Scan on pg_timezone_names  (cost=0.00..12.50 rows=5 width=0) (actual time=21.612..21.613 rows=1 loops=1)
+          Filter: (name = $14)
+          Rows Removed by Filter: 101
+
+-----
+
+duration: 85.936 ms  plan:
+Query Text: SELECT c.* FROM citylens.traffic_collisions c
+    WHERE c.occurred_at >= start_time AND c.occurred_at < end_time
+        AND (radius_meters IS NULL OR ST_DWithin(c.location,
+            ST_SetSRID(ST_MakePoint(longitude,latitude),4326)::geography,radius_meters))
+        -- NULL counts are retained in storage but cannot satisfy numeric bounds.
+        AND (min_injured IS NULL OR c.injured >= min_injured)
+        AND (max_injured IS NULL OR c.injured <= max_injured)
+        AND (min_killed IS NULL OR c.killed >= min_killed)
+        AND (max_killed IS NULL OR c.killed <= max_killed)
+        AND (hit_run IS NULL OR c.hit_and_run=hit_run)
+        AND (hit_run_level_filter IS NULL OR c.hit_run_level=hit_run_level_filter)
+        -- The Python wrapper supplies a normalized full street name. Either
+        -- the primary street or the explicitly reported cross street can match.
+        AND (street_name IS NULL OR c.primary_street=street_name OR c.intersecting_street=street_name)
+Index Scan using collision_time_idx on traffic_collisions c  (cost=0.42..5073.36 rows=1 width=823) (actual time=0.415..85.854 rows=221 loops=1)
+  Index Cond: ((occurred_at >= $1) AND (occurred_at < $2))
+  Filter: ((($6 IS NULL) OR (injured >= $6)) AND (($7 IS NULL) OR (injured <= $7)) AND (($8 IS NULL) OR (killed >= $8)) AND (($9 IS NULL) OR (killed <= $9)) AND (($10 IS NULL) OR (hit_and_run = $10)) AND (($12 IS NULL) OR (hit_run_level = $12)) AND (($11 IS NULL) OR (primary_street = $11) OR (intersecting_street = $11)) AND (($5 IS NULL) OR st_dwithin(location, (st_setsrid(st_makepoint($4, $3), 4326))::geography, $5, true)))
+  Rows Removed by Filter: 78273
+  Buffers: shared hit=52986
+
+-----
+
+duration: 86.632 ms  plan:
+Query Text: SELECT date_trunc(period,c.occurred_at,calendar_timezone),
+        count(*),count(c.location),count(*) FILTER (WHERE c.injured IS NULL),
+        count(*) FILTER (WHERE c.killed IS NULL)
+    FROM citylens.filter_traffic_collisions(start_time,end_time,latitude,longitude,
+        radius_meters,min_injured,max_injured,min_killed,max_killed,
+        hit_run,street_name,hit_run_level_filter) c
+    GROUP BY 1 ORDER BY 1
+Sort  (cost=35.39..35.89 rows=200 width=40) (actual time=86.623..86.626 rows=91 loops=1)
+  Sort Key: (date_trunc($13, occurred_at, $14))
+  Sort Method: quicksort  Memory: 29kB
+  Buffers: shared hit=52986
+  ->  HashAggregate  (cost=25.25..27.75 rows=200 width=40) (actual time=86.604..86.611 rows=91 loops=1)
+        Group Key: date_trunc($13, occurred_at, $14)
+        Batches: 1  Memory Usage: 48kB
+        Buffers: shared hit=52986
+        ->  Function Scan on filter_traffic_collisions c  (cost=0.25..12.75 rows=1000 width=48) (actual time=86.364..86.460 rows=221 loops=1)
+              Buffers: shared hit=52986

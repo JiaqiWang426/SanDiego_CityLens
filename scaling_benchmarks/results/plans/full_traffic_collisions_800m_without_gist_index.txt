@@ -1,0 +1,28 @@
+Finalize GroupAggregate  (cost=426522.56..426523.46 rows=8 width=24) (actual time=67.208..72.250 rows=91 loops=1)
+  Group Key: (date_trunc('month'::text, occurred_at, 'America/Los_Angeles'::text))
+  Buffers: shared hit=9271 read=7718
+  ->  Gather Merge  (cost=426522.56..426523.32 rows=6 width=24) (actual time=67.181..72.206 rows=148 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=9271 read=7718
+        ->  Partial GroupAggregate  (cost=425522.54..425522.60 rows=3 width=24) (actual time=47.136..47.154 rows=49 loops=3)
+              Group Key: (date_trunc('month'::text, occurred_at, 'America/Los_Angeles'::text))
+              Buffers: shared hit=9271 read=7718
+              ->  Sort  (cost=425522.54..425522.54 rows=3 width=40) (actual time=47.100..47.104 rows=74 loops=3)
+                    Sort Key: (date_trunc('month'::text, occurred_at, 'America/Los_Angeles'::text))
+                    Sort Method: quicksort  Memory: 30kB
+                    Buffers: shared hit=9271 read=7718
+                    Worker 0:  Sort Method: quicksort  Memory: 28kB
+                    Worker 1:  Sort Method: quicksort  Memory: 28kB
+                    ->  Parallel Seq Scan on traffic_collisions c  (cost=0.00..425522.51 rows=3 width=40) (actual time=17.250..47.025 rows=74 loops=3)
+                          Filter: ((occurred_at >= '2015-01-01 08:00:00+00'::timestamp with time zone) AND (occurred_at < '2027-01-01 08:00:00+00'::timestamp with time zone) AND st_dwithin(location, '0101000020E6100000A3135333B54F5DC08822CDED98674040'::geography, '800'::double precision, true))
+                          Rows Removed by Filter: 26091
+                          Buffers: shared hit=9200 read=7715
+Planning:
+  Buffers: shared hit=6 read=2
+Planning Time: 0.339 ms
+JIT:
+  Functions: 30
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 2.594 ms (Deform 1.333 ms), Inlining 0.000 ms, Optimization 1.759 ms, Emission 22.969 ms, Total 27.322 ms
+Execution Time: 73.472 ms

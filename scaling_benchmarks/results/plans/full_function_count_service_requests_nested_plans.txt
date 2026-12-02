@@ -1,0 +1,46 @@
+duration: 93.990 ms  plan:
+Query Text: SELECT citylens.count_service_requests($1,$2,800,$3,$4,false)
+Query Parameters: $1 = '32.80935452', $2 = '-117.2454346', $3 = '2015-01-01 08:00:00+00', $4 = '2027-01-01 08:00:00+00'
+Result  (cost=0.00..0.26 rows=1 width=8) (actual time=93.987..93.988 rows=1 loops=1)
+  Buffers: shared read=21467
+
+-----
+
+duration: 83.387 ms  plan:
+Query Text: (
+        -- The primary key already ensures one row per request ID, so count(*)
+        -- cannot double-count repeated CSV occurrences after ingestion.
+        SELECT count(*) FROM citylens.service_requests r
+        -- Half-open intervals avoid counting a boundary timestamp twice when
+        -- querying adjacent periods, such as January followed by February.
+        WHERE r.requested_at >= start_time AND r.requested_at < end_time
+          -- Flag false: NOT false is true, so every parent-link state passes.
+          -- Flag true: only rows with no explicit parent link pass. This does
+          -- not discover unlinked duplicates or merge records into real issues.
+          AND (NOT exclude_linked_duplicates OR r.parent_id IS NULL)
+          -- geography uses spheroidal distance in meters by default. Assigning
+          -- SRID labels the coordinate system; it does not transform coordinates.
+          -- NULL locations cannot satisfy this filter and are not counted.
+          AND ST_DWithin(r.location,
+              ST_SetSRID(ST_MakePoint(longitude, latitude),4326)::geography,
+              radius_meters)
+    )
+Result  (cost=73.24..73.25 rows=1 width=8) (actual time=83.380..83.384 rows=1 loops=1)
+  Buffers: shared read=21461
+  InitPlan 1
+    ->  Aggregate  (cost=73.23..73.24 rows=1 width=8) (actual time=83.377..83.380 rows=1 loops=1)
+          Buffers: shared read=21461
+          ->  Bitmap Heap Scan on service_requests r  (cost=56.59..73.23 rows=1 width=0) (actual time=21.473..82.770 rows=17444 loops=1)
+                Recheck Cond: ((requested_at >= $4) AND (requested_at < $5))
+                Filter: (((NOT $6) OR (parent_id IS NULL)) AND st_dwithin(location, (st_setsrid(st_makepoint($2, $1), 4326))::geography, $3, true))
+                Rows Removed by Filter: 11394
+                Heap Blocks: exact=19025
+                Buffers: shared read=21461
+                ->  BitmapAnd  (cost=56.59..56.59 rows=1 width=0) (actual time=19.693..19.695 rows=0 loops=1)
+                      Buffers: shared read=2436
+                      ->  Bitmap Index Scan on service_requests_location_idx  (cost=0.00..4.76 rows=30 width=0) (actual time=4.339..4.340 rows=28838 loops=1)
+                            Index Cond: (location && _st_expand((st_setsrid(st_makepoint($2, $1), 4326))::geography, $3))
+                            Buffers: shared read=809
+                      ->  Bitmap Index Scan on service_requests_requested_idx  (cost=0.00..51.57 rows=1515 width=0) (actual time=14.891..14.892 rows=303225 loops=1)
+                            Index Cond: ((requested_at >= $4) AND (requested_at < $5))
+                            Buffers: shared read=1627
