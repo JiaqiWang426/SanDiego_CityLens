@@ -24,8 +24,7 @@ jobs:
           node-version: '22'
       - name: Install Python dependencies
         run: |
-          python -m pip install -r backend/requirements-agent-test.txt
-          python -m pip install playwright
+          python -m pip install -r backend/requirements-ci.txt
           python -m playwright install --with-deps chromium
       - name: Validate source and data fixtures
         run: python -m pytest backend/agent_tests backend/explorer_tests -q --disable-warnings

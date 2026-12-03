@@ -199,7 +199,7 @@ These are documented development results, not a claim that every final-commit CI
 | Specification compliance (8 points) | [Specification Validation](criterion/SPEC_VALIDATION.md) |
 | Tests and validation (8 points) | [Testing and Validation](criterion/TESTING.md) |
 | Scaling (5 points) | [Scaling and Performance](criterion/SCALING.md) |
-| Code and repository (4 points) | This README, dependency manifests and modular source code |
+| Code and repository (4 points) | This README, pinned [CI requirements](backend/requirements-ci.txt), setup instructions and modular source code |
 | Report (3 points) | [Two-page final report](output/word/CityLens_M3_Report.docx) and [editable text](criterion/M3_REPORT.md) |
 | Agent-use log (2 points) | [Agent-Use Log](criterion/AGENT_USE_LOG.md) |
 
