@@ -1,0 +1,41 @@
+name: M3 validation
+
+on:
+  push:
+    branches: [main, codex/m3-final-validation]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AGENT_TEST_DOCKER: '1'
+      CITYLENS_TEST_BROWSER: chromium
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -r backend/requirements-agent-test.txt
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Validate source and data fixtures
+        run: python -m pytest backend/agent_tests backend/explorer_tests -q --disable-warnings
+      - name: Test frontend behavior
+        run: node --test frontend/tests/*.test.cjs
+      - name: Archive test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m3-validation-${{ github.sha }}
+          path: |
+            .local/dashboard-fixture.png
+          if-no-files-found: ignore

@@ -59,9 +59,54 @@ function populate(id, rows, allLabel) {
   if ([...select.options].some(option => option.value === current)) select.value = current;
 }
 
-/* Hierarchy cascade: the main category restricts subcategories; an incompatible
-   subcategory is cleared rather than silently kept. */
+/* Counts and choices come from category triples that exist in source records.
+   Changing the main category clears its subcategory; the other choice is kept
+   only when the resulting combination still exists. */
+function categoryOptions(id, rows, field, allLabel, selected) {
+  const counts = new Map();
+  rows.forEach(row => {
+    const value = filterValue(row[field]);
+    const entry = counts.get(value) || {value, name:row[field], count:0};
+    entry.count += row.count;
+    counts.set(value, entry);
+  });
+  const name = entry => id === 'main-category' && entry.name == null ? 'Not yet classified'
+    : id === 'sub-category' && entry.name == null ? 'Unspecified subcategory' : label(entry.name);
+  const choices = [...counts.values()].sort((a, b) => id === 'category'
+    ? b.count - a.count || byName(name(a), name(b))
+    : (a.name === 'Needs Review') - (b.name === 'Needs Review') || byName(name(a), name(b)));
+  const select = $(id);
+  select.replaceChildren(new Option(allLabel, ''));
+  choices.forEach(entry => select.add(new Option(`${name(entry)} · ${number(entry.count)}`, entry.value)));
+  select.value = counts.has(selected) ? selected : '';
+  return select.value;
+}
+
+function syncCategoryFilters(changed='') {
+  const rows = state.meta?.category_combinations;
+  if (!isServiceRequests() || !Array.isArray(rows)) return;
+  let main = $('main-category').value, sub = $('sub-category').value, original = $('category').value;
+  const matches = (selected, value) => !selected || selected === filterValue(value);
+  if (changed === 'main-category') sub = '';
+  if (!rows.some(row => matches(main, row.main_category) && matches(sub, row.sub_category)
+      && matches(original, row.category))) {
+    if (changed === 'category') { main = ''; sub = ''; }
+    else { sub = ''; original = ''; }
+  }
+  main = categoryOptions('main-category', rows.filter(row => matches(original, row.category)),
+    'main_category', 'All main categories', main);
+  const subRows = main ? rows.filter(row => matches(main, row.main_category) && matches(original, row.category)) : [];
+  sub = categoryOptions('sub-category', subRows, 'sub_category', main ? 'All subcategories' : 'Choose a main category first', sub);
+  $('sub-category').disabled = !main || main === '__missing__';
+  categoryOptions('category', rows.filter(row => matches(main, row.main_category) && matches(sub, row.sub_category)),
+    'category', 'All issue types', original);
+}
+
+/* Compatibility with metadata responses that predate category_combinations. */
 function populateMainCategories() {
+  if (Array.isArray(state.meta?.category_combinations) && isServiceRequests()) {
+    syncCategoryFilters(); return;
+  }
   const select = $('main-category');
   const counts = new Map((state.meta?.facets?.main_category || []).map(row => [row.label, row.count]));
   select.replaceChildren(new Option('All main categories', ''));
@@ -72,7 +117,10 @@ function populateMainCategories() {
   updateSubcategories();
 }
 
-function updateSubcategories() {
+function updateSubcategories(changed='') {
+  if (Array.isArray(state.meta?.category_combinations) && isServiceRequests()) {
+    syncCategoryFilters(changed); return;
+  }
   const select = $('sub-category'), previous = select.value;
   const main = state.hierarchy.find(row => row.main_category === $('main-category').value);
   const counts = new Map((state.meta?.facets?.sub_category || []).map(row => [row.label, row.count]));
@@ -90,13 +138,17 @@ function areaParams(params) {
 }
 
 function filterParams() {
+  // Read the dates and check that they form a valid range in 2026.
   const start = $('start').value, end = $('end').value;
   if (!start || !end || start > end || !start.startsWith('2026-') || !end.startsWith('2026-')) {
     throw new Error('Choose a valid date range within 2026.');
   }
+  // Start with the dates and dataset, then add selected, enabled filters.
   const params = new URLSearchParams({start, end, dataset:$('dataset').value});
   for (const [id, name] of FILTERS) if ($(id).value && !$(id).disabled) params.set(name, $(id).value);
+  // Add the linked-report option when it is checked and enabled.
   if ($('exclude-linked').checked && !$('exclude-linked').disabled) params.set('exclude_linked', 'true');
+  // Include the analysis area if the user selected one.
   return areaParams(params);
 }
 
@@ -161,17 +213,17 @@ function renderDistribution() {
   if (view === 'main') {
     heading = 'Reports by main category';
     rows = data.main_categories.map(row => ({name:label(row.label), value:row.label, count:row.count}));
-    pick = row => { $('main-category').value = filterValue(row.value); updateSubcategories(); refreshAll(); };
+    pick = row => { $('main-category').value = filterValue(row.value); updateSubcategories('main-category'); refreshAll(); };
   } else if (view === 'sub') {
     heading = main ? `Subcategories of ${main}` : 'Reports by subcategory';
     rows = data.sub_categories.map(row => ({name:label(row.sub_category), value:row.sub_category, main:row.main_category, count:row.count}));
     note = main ? '' : 'Top subcategories across all main categories. Select one to filter by it and its main category.';
-    pick = row => { $('main-category').value = filterValue(row.main); updateSubcategories(); $('sub-category').value = row.value ?? ''; refreshAll(); };
+    pick = row => { $('main-category').value = filterValue(row.main); updateSubcategories('main-category'); $('sub-category').value = filterValue(row.value); updateSubcategories('sub-category'); refreshAll(); };
   } else {
     heading = 'Reports by original issue type';
     rows = data.categories.map(row => ({name:label(row.label), value:row.label, count:row.count}));
     note = 'Original source service names, kept for comparison with the derived categories.';
-    pick = row => { $('category').value = filterValue(row.value); refreshAll(); };
+    pick = row => { $('category').value = filterValue(row.value); syncCategoryFilters('category'); refreshAll(); };
   }
   $('distribution-heading').textContent = heading;
   rows = [...rows].sort((a, b) => b.count - a.count);
@@ -307,19 +359,26 @@ async function initMap() {
 }
 
 async function loadMap() {
+  // Skip the request until the map is ready.
   if (!state.map) return;
+  // Track this request and read the visible map bounds.
   const version = ++state.mapVersion, bounds = state.map.getBounds();
+  // Reuse the filters the user has already applied.
   const params = new URLSearchParams(state.filters);
+  // Add the visible bounds and zoom level to the request.
   params.set('west',Math.max(-180,bounds.getWest()).toFixed(6)); params.set('east',Math.min(180,bounds.getEast()).toFixed(6));
   params.set('south',Math.max(-90,bounds.getSouth()).toFixed(6)); params.set('north',Math.min(90,bounds.getNorth()).toFixed(6));
   params.set('zoom',String(Math.round(state.map.getZoom())));
   $('map-count').textContent='Loading map…';
   try {
+    // Request map data and ignore the response if a newer request has started.
     const result = await get('/api/v1/explorer/map',params);
     if (version !== state.mapVersion) return;
+    // Draw markers or bubbles and show the number of reports in view.
     state.map.drawReports(result,showDetail);
     $('map-count').textContent = `${number(result.total)} in view · ${number(result.items.length)} ${result.mode === 'clusters' ? 'bubbles' : 'markers'}`;
   } catch (error) {
+    // Show an error only if this is still the latest request.
     if (version === state.mapVersion) { $('map-count').textContent = 'Map unavailable'; message(error.message,true); }
   }
 }
@@ -410,31 +469,40 @@ async function showDetail(id) {
   } catch (error) { message(error.message,true); }
 }
 
-/* ---- one refresh: summary first (KPIs, trend, distribution), then map,
-   comparisons and records in parallel. Every response is version-checked. */
+/* ---- Refresh the dashboard with one shared set of filters. */
 async function refreshAll() {
+  // Stop if the form contains invalid filters.
   let params;
   try { params=filterParams(); } catch (error) { message(error.message,true); return; }
+  // Save the applied filters, reset the page, and invalidate old map results.
   message(''); state.filters=params.toString(); state.page=0; state.mapVersion++;
+  // Give this refresh a version so old responses cannot overwrite newer ones.
   const version=++state.refreshVersion;
   const apply=$('filters').querySelector('.apply-button');
+  // Disable Apply and show that the dashboard is loading.
   apply.disabled=true; $('dashboard').setAttribute('aria-busy','true'); $('dashboard-status').textContent='Updating…';
   for (const id of ['card-trend','card-distribution']) cardState(id,'loading');
+  // Start the map, records, and comparisons while the summary loads.
   const others = Promise.all([loadMap(), loadRecords(), loadComparisons(params)]);
   try {
     const result = await get('/api/v1/explorer/summary',params);
+    // Ignore this summary if a newer refresh has started.
     if (version !== state.refreshVersion) return;
+    // Update the KPIs and charts with the summary result.
     state.summary = result;
     setStats(result); renderMonths(result.months); renderDistribution();
     if (result.total === 0) message('No reports match these filters. Try a wider date range or another location.');
+    // Wait for the other panels before showing the update time.
     await others;
     if (version === state.refreshVersion) $('dashboard-status').textContent = `Updated ${new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}`;
   } catch (error) {
+    // Show errors only if this is still the latest refresh.
     if (version === state.refreshVersion) {
       message(error.message,true); $('dashboard-status').textContent='Not updated';
       for (const id of ['card-trend','card-distribution']) cardState(id,'error','Could not load: '+error.message);
     }
   } finally {
+    // Let the latest refresh restore the button and loading state.
     if (version === state.refreshVersion) { apply.disabled=false; $('dashboard').setAttribute('aria-busy','false'); }
   }
 }
@@ -461,7 +529,7 @@ function resetFilters() {
   HTMLFormElement.prototype.reset.call($('filters')); setArea(null); updateSubcategories();
   $('start').value='2026-01-01'; $('end').value=state.meta?.last_date?.slice(0,10) || '2026-12-31';
   for (const id of SERVICE_ONLY) $(id).disabled=!isServiceRequests();
-  updateSubcategories();
+  syncCategoryFilters(); updateSubcategories();
 }
 
 async function start() {
@@ -473,9 +541,16 @@ async function start() {
     $('exclude-linked').checked=false; setArea(null);
     try { await loadMetadata(); await refreshAll(); } catch(error) { message(error.message,true); }
   });
-  $('main-category').addEventListener('change', updateSubcategories);
+  $('main-category').addEventListener('change', () => updateSubcategories('main-category'));
+  $('sub-category').addEventListener('change', () => updateSubcategories('sub-category'));
+  $('category').addEventListener('change', () => syncCategoryFilters('category'));
   $('filters').addEventListener('submit',event => {event.preventDefault();refreshAll();});
-  $('reset').addEventListener('click',() => { resetFilters(); refreshAll(); });
+  $('reset').addEventListener('click',async () => {
+    const dataset = $('dataset').value;
+    resetFilters();
+    try { if (dataset !== $('dataset').value) await loadMetadata(); await refreshAll(); }
+    catch (error) { message(error.message,true); }
+  });
   $('area-use-view').addEventListener('click',() => {
     if (!state.map) return;
     const b = state.map.getBounds();

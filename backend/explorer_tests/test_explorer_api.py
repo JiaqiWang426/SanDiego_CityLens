@@ -54,15 +54,21 @@ ROUTES = ['/summary', '/comparisons/monthly', '/comparisons/community', '/map', 
 
 
 def test_every_analytical_route_receives_the_same_filters_and_area(client):
+    # Prepare one set of filters and an analysis area for all routes.
     params = dict(start='2026-02-01', end='2026-03-31', main_category='Graffiti', sub_category='Park graffiti',
                   category='Parks Issue', status='Closed', community='LA JOLLA', zipcode='92037', exclude_linked='true', **AREA)
+    # Send the same parameters to each route and check that it succeeds.
     for route in ROUTES:
         response = client.get(PREFIX + route, params=params)
         assert response.status_code == 200, route
+    # Compare the filters recorded by the test store for every route.
     first = client.recorder.calls[0][1]
     assert all(scope == first for _, scope, _ in client.recorder.calls)
+    # Check that key filter values were parsed correctly.
     assert first.main_category == 'Graffiti' and first.sub_category == 'Park graffiti' and first.exclude_linked
+    # Check that each route passed the area and its expected west boundary.
     assert all(area is not None and area.west == -117.3 for _, _, area in client.recorder.calls)
+    # Check the monthly comparison response format with the test store.
     assert client.get(PREFIX + '/comparisons/monthly').json() == {'data': []}
 
 

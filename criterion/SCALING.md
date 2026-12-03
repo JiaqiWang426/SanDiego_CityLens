@@ -1,6 +1,6 @@
 # Scaling and Performance Evaluation
 
-**San Diego CityLens | DSC 200 | M3 criterion 2 (8 points)**
+**San Diego CityLens | DSC 200 | M3 criterion 3 (5 points)**
 
 ## 1. Performance budget and methodology
 
@@ -106,14 +106,14 @@ LLM interpretation and response composition dominate the measured live Agent lat
 
 ## 5. Reproducibility and limitations
 
-Benchmark implementation and recorded evidence are located in [`benchmarks/`](../benchmarks/). See the [benchmark README](../benchmarks/README.md) for setup, sampling, isolated database configuration, and live API requirements. Run from the repository root after completing the documented setup:
+Benchmark implementation and recorded evidence are located in [`scaling_benchmarks/`](../scaling_benchmarks/). See the [benchmark README](../scaling_benchmarks/README.md) for setup, sampling, isolated database configuration, and live API requirements. Run from the repository root after completing the documented setup:
 
 ```powershell
-.\.venv\Scripts\python.exe benchmarks\run_benchmarks.py --phases all --skip-live
-.\.venv\Scripts\python.exe benchmarks\run_benchmarks.py --phases all
+.\.venv\Scripts\python.exe scaling_benchmarks\run_benchmarks.py --phases all --skip-live
+.\.venv\Scripts\python.exe scaling_benchmarks\run_benchmarks.py --phases all
 ```
 
-The first command excludes external live API calls; the second runs the full benchmark. The recorded summary evidence is in [`scaling_results.csv`](../benchmarks/results/scaling_results.csv) and [`budget_compliance.csv`](../benchmarks/results/budget_compliance.csv). Running the benchmark again may overwrite recorded phase outputs.
+The first command excludes external live API calls; the second runs the full benchmark. The recorded summary evidence is in [`scaling_results.csv`](../scaling_benchmarks/results/scaling_results.csv) and [`budget_compliance.csv`](../scaling_benchmarks/results/budget_compliance.csv). Running the benchmark again may overwrite recorded phase outputs.
 
 Limitations: HTTP endpoints were measured through in-process ASGI, excluding network transport and browser rendering. Live Agent and geocoding latency depend on external providers; only the mocked Agent workload was measured across all data sizes. The tested workloads and one benchmark environment do not establish concurrent-user capacity, general provider reliability, or asymptotic time complexity. The original M2 budget and the timing of budget definition could not be independently verified from the supplied evidence. This report summarizes recorded benchmark results, not a fresh execution of the final submission commit.
 

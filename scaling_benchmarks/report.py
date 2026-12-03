@@ -1,6 +1,6 @@
 """Aggregate raw benchmark runs into CSV summaries, budget compliance and figures.
 
-Reads benchmarks/results/raw/*.jsonl (written by run_benchmarks.py); never re-runs
+Reads scaling_benchmarks/results/raw/*.jsonl (written by run_benchmarks.py); never re-runs
 experiments. Warm-up runs are excluded from every statistic.
 """
 from __future__ import annotations

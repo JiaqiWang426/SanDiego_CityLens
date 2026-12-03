@@ -1,0 +1,14 @@
+3 frontend location-flow scenarios passed (correction/cancel, candidate confirmation, unbound yes).
+✔ frontend/tests/location-flow.test.cjs (54.44225ms)
+Frontend session scenarios passed: save, refresh/pending recovery, new chat, confirmed deletion, stale ID, coordinate follow-up.
+✔ frontend/tests/sessions.test.cjs (77.9665ms)
+3 startup/configuration regression scenarios passed.
+✔ frontend/tests/startup.test.cjs (164.368334ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 182.507292

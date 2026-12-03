@@ -20,9 +20,9 @@ Samples are drawn from the real CSVs with a fixed seed; no records are invented.
 
 Usage (repository root, Windows PowerShell or bash):
 
-    .venv/Scripts/python.exe benchmarks/run_benchmarks.py --phases all
-    .venv/Scripts/python.exe benchmarks/run_benchmarks.py --phases report
-    .venv/Scripts/python.exe benchmarks/run_benchmarks.py --teardown
+    .venv/Scripts/python.exe scaling_benchmarks/run_benchmarks.py --phases all
+    .venv/Scripts/python.exe scaling_benchmarks/run_benchmarks.py --phases report
+    .venv/Scripts/python.exe scaling_benchmarks/run_benchmarks.py --teardown
 
 Phases: prepare, build, interactive, index, agent_mock, geocode, agent_live, environment, report.
 """
@@ -48,7 +48,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / 'backend'
-BENCH = ROOT / 'benchmarks'
+BENCH = Path(__file__).resolve().parent
 RESULTS = BENCH / 'results'
 RAW = RESULTS / 'raw'
 PLANS = RESULTS / 'plans'
@@ -162,7 +162,7 @@ def prepare(args):
     """Nested fixed-seed simple random samples of real CSV rows (1k c 10k c ... c full)."""
     SAMPLES.mkdir(parents=True, exist_ok=True)
     if not GEOCODES.exists():
-        raise SystemExit(f'Missing {GEOCODES}. Export stored collision geocodes read-only first (see benchmarks/README.md).')
+        raise SystemExit(f'Missing {GEOCODES}. Export stored collision geocodes read-only first (see scaling_benchmarks/README.md).')
     geocodes = {}
     with GEOCODES.open(encoding='utf-8-sig', newline='') as f:
         for row in csv.DictReader(f):

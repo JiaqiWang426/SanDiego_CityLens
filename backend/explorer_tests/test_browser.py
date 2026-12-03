@@ -1,7 +1,7 @@
 """Optional real-browser UI/bridge checks with deterministic fixture data.
 
 This verifies interaction, not production database parity or live LLM semantics.
-Install playwright; uses installed Microsoft Edge without downloading a browser.
+Install playwright; use CITYLENS_TEST_BROWSER=chromium in CI, chrome on macOS, or the installed Microsoft Edge by default.
 """
 import asyncio
 import os
@@ -23,6 +23,22 @@ from backend.agent.workflow import Agent
 from backend.agent.settings import Settings
 from backend.agent_tests.helpers import FakeModel, FakeTools
 from backend.explorer_tests.test_unified import plan, summary
+
+
+def browser_channel_or_skip():
+    """Use the Playwright Chromium build in CI or a locally installed browser."""
+    choice = os.environ.get('CITYLENS_TEST_BROWSER', 'msedge').lower()
+    if choice == 'chromium':
+        return None
+    if choice == 'chrome':
+        path = Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+    elif choice == 'msedge':
+        path = Path(os.environ.get('PROGRAMFILES(X86)', 'C:/Program Files (x86)')) / 'Microsoft/Edge/Application/msedge.exe'
+    else:
+        raise ValueError('CITYLENS_TEST_BROWSER must be chromium, chrome, or msedge')
+    if not path.exists():
+        pytest.skip(f'Browser test requires an installed {choice} browser')
+    return choice
 
 
 HIERARCHY=[{'main_category':'Graffiti','subcategories':['Park graffiti','Public graffiti']},
@@ -93,9 +109,7 @@ def new_query_classifier(quote='9237 Regents Rd'):
 
 
 def test_agent_first_browser_map_scope_candidates_and_responsive_layout(monkeypatch):
-    edge=Path(os.environ.get('PROGRAMFILES(X86)', 'C:/Program Files (x86)')) / 'Microsoft/Edge/Application/msedge.exe'
-    if not edge.exists():
-        pytest.skip('Optional browser test requires installed Microsoft Edge.')
+    browser_channel = browser_channel_or_skip()
     from backend.agent_tests.test_agent_ux import make_agent,conventional
     from backend.agent_tests.test_location_flow import Geocoder
     current=make_agent([conventional(),conventional('3969 Miramar St','B')])
@@ -120,7 +134,7 @@ def test_agent_first_browser_map_scope_candidates_and_responsive_layout(monkeypa
             if time.monotonic()>deadline:raise RuntimeError('Browser fixture server failed to start')
             time.sleep(.05)
         with playwright.sync_playwright() as pw:
-            browser=pw.chromium.launch(channel='msedge',headless=True)
+            browser=pw.chromium.launch(**({'channel': browser_channel} if browser_channel else {}), headless=True)
             page=browser.new_page(viewport={'width':1440,'height':1000})
             page.set_default_timeout(10000)
             errors=[]; requests=[]
@@ -180,9 +194,7 @@ def test_agent_first_browser_map_scope_candidates_and_responsive_layout(monkeypa
 def test_open_map_fallback_without_google_browser_key(monkeypatch):
     """No GOOGLE_MAPS_BROWSER_API_KEY: vendored Leaflet keeps the map, overlays
     and viewport queries working; Google Places search stays disabled."""
-    edge=Path(os.environ.get('PROGRAMFILES(X86)', 'C:/Program Files (x86)')) / 'Microsoft/Edge/Application/msedge.exe'
-    if not edge.exists():
-        pytest.skip('Optional browser test requires installed Microsoft Edge.')
+    browser_channel = browser_channel_or_skip()
     from backend.agent_tests.test_agent_ux import make_agent,conventional,entity
     from backend.agent_tests.test_location_flow import Geocoder
     from backend.agent.user_geocoding import AddressResolution
@@ -208,7 +220,7 @@ def test_open_map_fallback_without_google_browser_key(monkeypatch):
             if time.monotonic()>deadline:raise RuntimeError('Browser fixture server failed to start')
             time.sleep(.05)
         with playwright.sync_playwright() as pw:
-            browser=pw.chromium.launch(channel='msedge',headless=True)
+            browser=pw.chromium.launch(**({'channel': browser_channel} if browser_channel else {}), headless=True)
             page=browser.new_page(viewport={'width':1440,'height':1000})
             page.set_default_timeout(10000)
             errors=[]; google=[]; requests=[]
@@ -296,9 +308,7 @@ def test_dashboard_hierarchy_shared_filters_stale_responses_and_analysis_area(mo
     """Dashboard below the map: hierarchical filters, one shared filter set for
     every panel, stale-response protection and an explicit analysis area that
     never reaches the Agent."""
-    edge=Path(os.environ.get('PROGRAMFILES(X86)', 'C:/Program Files (x86)')) / 'Microsoft/Edge/Application/msedge.exe'
-    if not edge.exists():
-        pytest.skip('Optional browser test requires installed Microsoft Edge.')
+    browser_channel = browser_channel_or_skip()
     from backend.agent_tests.test_agent_ux import make_agent,conventional
     current=make_agent([conventional()])
     current.model.plan_viewport=AsyncMock(return_value=plan())
@@ -321,7 +331,7 @@ def test_dashboard_hierarchy_shared_filters_stale_responses_and_analysis_area(mo
             if time.monotonic()>deadline:raise RuntimeError('Browser fixture server failed to start')
             time.sleep(.05)
         with playwright.sync_playwright() as pw:
-            browser=pw.chromium.launch(channel='msedge',headless=True)
+            browser=pw.chromium.launch(**({'channel': browser_channel} if browser_channel else {}), headless=True)
             page=browser.new_page(viewport={'width':1440,'height':1000})
             page.set_default_timeout(10000)
             errors=[]

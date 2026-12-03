@@ -8,7 +8,7 @@ CityLens uses `pytest`, isolated PostgreSQL/PostGIS databases, and frontend test
 
 | Test Suite | Result |
 |---|---:|
-| Agent evaluation | 50/50 passed |
+| Agent evaluation (team-reported; case-level artifact not linked) | 50/50 numerical matches |
 | Geocoding validation | 89 passed |
 | Explorer verification | 233 passed |
 | Explorer real-data verification | 18/18 passed |
@@ -52,7 +52,7 @@ See [Geocoding Benchmark](../backend/verification/geocoding_benchmark/REPORT.md)
 
 Explorer API results are compared against independent SQL calculations. All 75 live API checks passed, covering filtering, classification, statistical aggregation, and dashboard results.
 
-See [Explorer Integration Report](EXPLORER_INTEGRATION_REPORT.md).
+See [Explorer Integration Report](../docs/EXPLORER_INTEGRATION_REPORT.md).
 
 ## 3. Input Data Validation
 
@@ -69,3 +69,16 @@ See [Explorer Integration Report](EXPLORER_INTEGRATION_REPORT.md).
 Data provenance is maintained through source file hashes, ingestion timestamps, geocoding providers, and location precision metadata.
 
 See [Specification Validation](SPEC_VALIDATION.md).
+## 4. Current local regression and CI status
+
+The December 2 local run completed with **648 passed, 68 skipped** for the Agent/Explorer Python suite and **3 Node test files passed**, with no failures. Logs, commands and hashes of pre-existing code edits are preserved in [local evidence](evidence/2026-12-02-local/README.md). This run used the worktree based on f1e99cb; the subsequent main update to 72f21e3 changed documentation and added the separate benchmark harness, not the tested backend/frontend files. Skipped checks are not passes. Historical suite counts overlap and must not be added together.
+
+**CI is not verified:** no successful final-commit CI run is attached. Local test success must not be described as CI success. Docker/PostGIS/browser-gated checks and the final UI replay remain distinct from the default local run. See [exact acceptance inputs and expected outputs](M3_ACCEPTANCE.md).
+
+The 50-query Agent result is a team-reported numerical audit, not the 30-turn performance experiment. Attach its per-case questions, expected and executed parameters, SQL and semantic-review outcomes to make it independently inspectable. All 75 Explorer assertions passed historically, but some are reconciliation checks rather than independent SQL oracles.
+
+The December 2 [offline CSV replay](evidence/2026-12-02-local/m2-csv-replay.json) independently reconfirms 861, 17 and 5 for the M2 cases. It validates the source calculation, not the final browser interaction.
+
+## December 2 browser acceptance
+
+With Playwright and local Google Chrome, the full local suite recorded **651 passed, 67 skipped**; the three browser tests all passed. See [browser-enabled log](evidence/2026-12-02-local/pytest-with-browser.txt). The fixture checks dashboard filtering, map viewport versus analytical area, stale-response protection and Agent map-view context. It uses mock data and a fake model. The 861/17/5 M2 counts were separately replayed from the real CSV; a database-backed browser replay remains distinct. The GitHub Actions workflow is in `.github/workflows/m3-validation.yml`; its remote run status must be checked after pushing.

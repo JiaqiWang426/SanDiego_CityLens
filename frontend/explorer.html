@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#173d43"><title>CityLens · Investigate a place</title>
   <link rel="stylesheet" href="/assets/investigation.css">
-  <script src="/assets/maps.js" defer></script><script src="/assets/explorer.js" defer></script>
+  <script src="/assets/maps.js" defer></script><script src="/assets/explorer.js?v=2" defer></script>
   <script src="/assets/investigation.js" defer></script>
 </head>
 <body>
@@ -57,6 +57,7 @@
         <div class="form-pair"><label>From<input id="start" type="date" min="2026-01-01" max="2026-12-31" value="2026-01-01" required></label><label>Through<input id="end" type="date" min="2026-01-01" max="2026-12-31" value="2026-10-26" required></label></div>
         <div class="form-pair"><label>Main category<select id="main-category"><option value="">All main categories</option></select></label><label>Subcategory<select id="sub-category" disabled><option value="">Choose a main category first</option></select></label></div>
         <div class="form-pair"><label>Original issue type<select id="category"><option value="">All issue types</option></select></label><label>Status<select id="status"><option value="">All statuses</option></select></label></div>
+        <p class="small-note">Category choices and counts reflect combinations in the source data. Choose “All” to explore another branch; date and location filters can further narrow the results.</p>
         <div class="form-pair"><label>Planning area<select id="community"><option value="">All areas</option></select></label><label>ZIP code<select id="zipcode"><option value="">All ZIP codes</option></select></label></div>
         <div class="area-control"><div><span class="area-label">Analysis area</span><span id="area-summary">Whole dataset scope · panning the map does not change totals</span></div><div class="area-actions"><button id="area-use-view" class="secondary-button" type="button">Use current map view</button><button id="area-clear" class="text-button" type="button" hidden>Clear area</button></div></div>
         <label class="checkbox"><input id="exclude-linked" type="checkbox"> Exclude reports linked to a parent request</label>

@@ -4,7 +4,23 @@
 @media(max-width:920px){.app-shell{grid-template-columns:68px minmax(0,1fr);height:auto}.navigation{position:sticky;top:0;height:100vh;grid-row:1 / 3}.investigation{height:90vh;min-height:660px}.explorer-panel{grid-column:2;height:auto;border-top:1px solid var(--line);border-left:0;padding:28px}.welcome{max-width:600px}.explorer-header h2{font-size:30px}.metric-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#map{height:360px}}
 @media(max-width:600px){.app-shell{display:block}.navigation{height:auto;position:static;display:flex;flex-direction:row;padding:14px 16px;gap:14px;border-bottom:1px solid var(--line);border-right:0}.logo{width:35px;height:35px;min-width:35px;font-size:24px}.nav-items{display:flex;margin:0;gap:5px;justify-content:flex-end}.nav-item{padding:6px;width:auto;gap:3px;font-size:18px}.nav-item small{font-size:7px}.advanced-link,.nav-city{display:none}.investigation{height:calc(100svh - 80px);min-height:650px}.workspace-header{padding:20px 20px 12px}.conversation-scroll{padding:12px 20px 25px}.welcome{padding-top:26px}.welcome h1{font-size:40px}.welcome .eyebrow{font-size:7px;letter-spacing:.08em}.welcome>p{font-size:12px}.suggestions{margin-top:25px}.suggestions button{font-size:11px;padding:14px 30px 14px 14px}.composer-area{padding:12px 16px 18px}.composer textarea{font-size:12px}.composer-foot{font-size:8px}.explorer-panel{padding:25px 18px}.kpi-comparison{grid-template-columns:1fr 1fr}.result-kpi{padding:13px}.result-kpi strong{font-size:30px}.answer-summary{font-size:14px}.pending-card{padding:17px}.form-pair{gap:8px}.metric-label{font-size:6px}.metric-card small{font-size:7px}#map{height:320px}.data-line{font-size:8px}html,body{max-width:100%;overflow-x:clip}}
 
-.leaflet-report-cluster{display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#dbebe0;color:var(--teal);font:600 11px "Segoe UI",sans-serif;box-shadow:0 2px 6px #143c4226}
+/* Leaflet loads after this stylesheet; keep its display:block from overriding centering. */
+.leaflet-marker-icon.leaflet-report-cluster{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  box-sizing:border-box;
+  padding:0;
+  border:2px solid #fff;
+  border-radius:50%;
+  background:#dbebe0;
+  color:var(--teal);
+  font:600 11px/1 "Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums;
+  text-align:center;
+  white-space:nowrap;
+  box-shadow:0 2px 6px #143c4226;
+}
 
 /* ---- Analytical dashboard (Explorer integration). Reuses the tokens above. */
 .legend-area{display:inline-block;width:9px;height:7px;border:1.5px dashed var(--coral);margin-left:7px}

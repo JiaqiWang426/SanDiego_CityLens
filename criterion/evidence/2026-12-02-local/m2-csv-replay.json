@@ -1,0 +1,12 @@
+{
+  "source": "backend/Raw Data/Get it done/get_it_done_requests_CD1_datasd.csv",
+  "source_sha256": "876a8a8b505d2339a812ee34e7cffb487eb21d309d97d61f1059a8fbd9dcecab",
+  "scope_rows": 31667,
+  "counts": {
+    "march_parking": 861,
+    "january_park_graffiti": 17,
+    "january_park_graffiti_la_jolla": 5
+  },
+  "classification_examples_passed": true,
+  "scope": "Offline CSV replay; does not validate current UI or live API"
+}

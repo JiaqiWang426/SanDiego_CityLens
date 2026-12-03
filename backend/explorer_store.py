@@ -29,10 +29,12 @@ class UnsupportedMapFilter(ValueError):
 
 
 def clean(expression):
+    # Build SQL that trims whitespace and converts empty strings to NULL.
     return "NULLIF(regexp_replace(btrim(" + expression + "), '\\s+', ' ', 'g'), '')"
 
 
 def projection(dataset):
+    # Map each dataset's table and source columns to common Explorer fields.
     if dataset == 'service_requests':
         return 'citylens.service_requests', 'requested_at', {
             'id': 'service_request_id', 'requested': "requested_at AT TIME ZONE 'America/Los_Angeles'",
@@ -53,6 +55,7 @@ def projection(dataset):
 
 def spatial(bounds):
     """Rectangle predicate; GiST prefilter plus exact boundary-inclusive test."""
+    # Return SQL conditions and parameters for points inside the rectangle.
     bounds = Bounds.model_validate(bounds.model_dump())
     envelope = 'ST_MakeEnvelope(%s,%s,%s,%s,4326)'
     values = [bounds.west, bounds.south, bounds.east, bounds.north]
@@ -69,15 +72,18 @@ def spatial(bounds):
 
 def selection(scope, bounds=None, area=None):
     """User values are bound; expressions and identifiers come from allowlists."""
+    # Build a reusable SELECT query and its parameters from the chosen filters.
     scope = ExplorerFilters.model_validate(scope.model_dump())
     table, timestamp, fields = projection(scope.dataset)
     where = [f'{timestamp} >= %s', f'{timestamp} < %s']
     args = [datetime.combine(scope.start, time.min, LA),
             datetime.combine(scope.end + timedelta(days=1), time.min, LA)]
+    # The exclusive next-day end includes the entire selected end date.
     if scope.dataset == 'service_requests':
         where.append("raw_record->>'council_district' = '1'")
     for field in FACETS:
         value = getattr(scope, field)
+        # The special value requests records where the source field is missing.
         if value == '__missing__':
             where.append(fields[field] + ' IS NULL')
         elif value is not None:
@@ -97,10 +103,12 @@ def selection(scope, bounds=None, area=None):
 
 class ExplorerStore:
     def __init__(self, database_url):
+        # Save the connection address; a session opens the actual connection.
         self.database_url = database_url
 
     @contextmanager
     def session(self):
+        # Open a read-only database session and close it after the query work.
         if not self.database_url:
             raise RuntimeError('database_not_configured')
         with psycopg.connect(self.database_url, connect_timeout=3) as conn:
@@ -113,11 +121,13 @@ class ExplorerStore:
 
     @staticmethod
     def rows(cursor, statement, args=()):
+        # Execute parameterized SQL and return all rows as dictionaries.
         cursor.execute(statement, args)
         return [dict(row) for row in cursor.fetchall()]
 
     def classification(self, cursor, base, args):
         """Active mapping, its hierarchy and coverage of the scoped records."""
+        # Compare the active classification rules with the scoped records.
         mapping = self.rows(cursor, '''SELECT sha256,source_file,applied_at,rule_count,hierarchy
             FROM citylens.service_category_mappings WHERE is_active''')
         coverage = self.rows(cursor, f'''WITH records AS ({base}) SELECT
@@ -150,6 +160,7 @@ class ExplorerStore:
         return hierarchy, info
 
     def metadata(self, dataset='service_requests'):
+        # Collect dataset coverage, filter choices, imports, and classification info.
         base, args = selection(ExplorerFilters(dataset=dataset))
         table, timestamp, _ = projection(dataset)
         with self.session() as cursor:
@@ -160,6 +171,13 @@ class ExplorerStore:
             result['facets'] = {field: self.rows(cursor, f'''WITH records AS ({base})
                 SELECT {field} AS label,count(*) AS count FROM records
                 GROUP BY {field} ORDER BY count DESC,{field} NULLS LAST''', args) for field in FACETS}
+            # The three category controls must use combinations that occur in
+            # source records, not independent facet totals or mapping rules.
+            result['category_combinations'] = self.rows(cursor, f'''WITH records AS ({base})
+                SELECT category,main_category,sub_category,count(*) AS count FROM records
+                GROUP BY category,main_category,sub_category
+                ORDER BY count DESC,category NULLS LAST,main_category NULLS LAST,
+                    sub_category NULLS LAST''', args) if dataset == 'service_requests' else []
             result['dataset_coverage'] = self.rows(cursor, f'''SELECT count(*) AS records,
                 count(location) AS located,min({timestamp}) AS first_date,max({timestamp}) AS last_date FROM {table}''')[0]
             imports = 'citylens.ingestions' if dataset == 'service_requests' else 'citylens.collision_imports'
@@ -191,6 +209,7 @@ class ExplorerStore:
 
     def canonical(self, cursor, scope):
         """Resolve case-insensitive labels to the unique stored label (Agent only)."""
+        # Replace each supplied label with its unique stored spelling.
         table, _, fields = projection(scope.dataset)
         canonical = {}
         for field in FACETS:
@@ -205,6 +224,7 @@ class ExplorerStore:
         return ExplorerFilters.model_validate({**scope.model_dump(), **canonical})
 
     def summary(self, scope, bounds=None, *, validate_labels=False, area=None):
+        # Calculate totals and distributions for the selected scope.
         base, args = selection(scope, bounds, area)
         all_base, all_args = selection(ExplorerFilters(dataset=scope.dataset))
         with self.session() as cursor:
@@ -221,6 +241,7 @@ class ExplorerStore:
                 count(*) AS count FROM records GROUP BY month ORDER BY month''', args)
             source_end = self.rows(cursor, f'WITH records AS ({all_base}) SELECT max(requested) AS last_date FROM records', all_args)[0]['last_date']
             monthly = {r['month']: r['count'] for r in months}
+            # Use zero for missing months within source coverage and None beyond it.
             totals['months'] = [{'month': f'2026-{i:02}',
                 'count': monthly.get(f'{i:02}', 0) if source_end and i <= source_end.month else None} for i in range(1, 13)]
             totals['categories'] = self.rows(cursor, f'''WITH records AS ({base}) SELECT category AS label,
@@ -257,6 +278,7 @@ class ExplorerStore:
         groups; counts sum to the equally filtered summary total. Unknown
         communities are JSON null (filter them with ``__missing__``).
         """
+        # Group matching records by month or community and category hierarchy.
         key = {'monthly': "to_char(requested,'YYYY-MM') AS month", 'community': 'community'}[dimension]
         name = 'month' if dimension == 'monthly' else 'community'
         base, args = selection(scope, area=area)
@@ -266,6 +288,7 @@ class ExplorerStore:
                 ORDER BY {name} NULLS FIRST,main_category NULLS FIRST,sub_category NULLS FIRST''', args)
 
     def map(self, scope, bounds, zoom, area=None):
+        # Return individual map points for small results and clusters for larger ones.
         base, args = selection(scope, bounds, area)
         with self.session() as cursor:
             count = self.rows(cursor, f'WITH records AS ({base}) SELECT count(*) AS total FROM records', args)[0]['total']
@@ -274,6 +297,7 @@ class ExplorerStore:
                     main_category,sub_category,classification_method
                     FROM records ORDER BY requested DESC,id LIMIT 700''', args)
                 return dict(mode='points', total=count, items=items)
+            # Use the viewport and zoom level to determine the aggregation grid.
             cell = max(360 / (2 ** zoom) * .12, (bounds.east-bounds.west)/30, (bounds.north-bounds.south)/30)
             items = self.rows(cursor, f'''WITH records AS ({base})
                 SELECT count(*) AS count,avg(lat) AS lat,avg(lng) AS lng FROM records
@@ -281,6 +305,7 @@ class ExplorerStore:
             return dict(mode='clusters', total=count, items=items)
 
     def requests(self, scope, limit, offset, area=None):
+        # Return the total count and one page of matching records, newest first.
         base, args = selection(scope, area=area)
         with self.session() as cursor:
             total = self.rows(cursor, f'WITH records AS ({base}) SELECT count(*) AS total FROM records', args)[0]['total']
@@ -289,6 +314,7 @@ class ExplorerStore:
             return dict(total=total, items=items)
 
     def detail(self, request_id, dataset='service_requests'):
+        # Find one record by ID in the default dataset scope, or return None.
         base, args = selection(ExplorerFilters(dataset=dataset))
         with self.session() as cursor:
             rows = self.rows(cursor, f'WITH records AS ({base}) SELECT * FROM records WHERE id=%s', [*args, request_id])

@@ -42,7 +42,7 @@ each sample with the full data.
 From the repository root (Docker Desktop running):
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt -r benchmarks\requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt -r scaling_benchmarks\requirements.txt
 
 # 1. One-time, read-only export of stored collision geocodes from the dev DB
 docker compose up -d --wait db
@@ -54,14 +54,14 @@ docker exec sandiego_citylens-db-1 psql -U citylens -d citylens -v ON_ERROR_STOP
 docker compose stop db
 
 # 2. Everything (≈25 min; live phases cost ~65 OpenAI calls and ~70 Census calls)
-.\.venv\Scripts\python.exe benchmarks\run_benchmarks.py --phases all
+.\.venv\Scripts\python.exe scaling_benchmarks\run_benchmarks.py --phases all
 
 # Offline only (no external calls), or regenerate tables/figures from raw runs
-.\.venv\Scripts\python.exe benchmarks\run_benchmarks.py --phases all --skip-live
-.\.venv\Scripts\python.exe benchmarks\run_benchmarks.py --phases report
+.\.venv\Scripts\python.exe scaling_benchmarks\run_benchmarks.py --phases all --skip-live
+.\.venv\Scripts\python.exe scaling_benchmarks\run_benchmarks.py --phases report
 
 # Remove the benchmark container and its volume
-.\.venv\Scripts\python.exe benchmarks\run_benchmarks.py --teardown
+.\.venv\Scripts\python.exe scaling_benchmarks\run_benchmarks.py --teardown
 ```
 
 Useful options: `--tiers 1000,full`, `--runs 30`, `--warmup 5`, `--build-runs 5`,

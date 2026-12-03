@@ -1,0 +1,11 @@
+{
+  "summary_rows": 212,
+  "budget_rows_checked": 8,
+  "passed": 7,
+  "live_turns": 30,
+  "statuses": {
+    "complete:partial": 28,
+    "error:error": 2
+  },
+  "method": "Recomputed from archived raw JSONL; no experiment rerun"
+}

@@ -178,7 +178,7 @@ $env:AGENT_TEST_DOCKER = '1'
 Remove-Item Env:AGENT_TEST_DOCKER
 ```
 
-The isolated test fixture uses a separate temporary database (port 54331), not the development database on port 54329. Browser-gated tests may require Microsoft Edge. Mock-model tests do not require paid API calls. See [Testing and Validation](docs/TESTING.md) for exact test results, limitations, and CI evidence status.
+The isolated test fixture uses a separate temporary database (port 54331), not the development database on port 54329. Browser-gated tests may require Microsoft Edge. Mock-model tests do not require paid API calls. See [Testing and Validation](criterion/TESTING.md) for exact test results, limitations, and CI evidence status.
 
 ## Validation results
 
@@ -196,12 +196,12 @@ These are documented development results, not a claim that every final-commit CI
 
 | Evaluation criterion | Evidence |
 | --- | --- |
-| Specification compliance (8 points) | [Specification Validation](docs/SPEC_VALIDATION.md) |
-| Tests and validation (8 points) | [Testing and Validation](docs/TESTING.md) |
-| Scaling (5 points) | [Scaling and Performance](docs/SCALING.md) |
+| Specification compliance (8 points) | [Specification Validation](criterion/SPEC_VALIDATION.md) |
+| Tests and validation (8 points) | [Testing and Validation](criterion/TESTING.md) |
+| Scaling (5 points) | [Scaling and Performance](criterion/SCALING.md) |
 | Code and repository (4 points) | This README, dependency manifests and modular source code |
-| Report (3 points) | Final report submitted separately |
-| Agent-use log (2 points) | [Agent-Use Log](AGENT_USE_LOG.md) |
+| Report (3 points) | [Two-page final report](output/word/CityLens_M3_Report.docx) and [editable text](criterion/M3_REPORT.md) |
+| Agent-use log (2 points) | [Agent-Use Log](criterion/AGENT_USE_LOG.md) |
 
 Additional technical references: [Explorer integration](docs/EXPLORER_INTEGRATION_REPORT.md), [Agent implementation](backend/AGENT.md), [Agent evaluation](backend/EVALUATION.md), [backend setup](backend/README.md).
 
