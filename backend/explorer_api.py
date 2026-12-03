@@ -54,7 +54,7 @@ def analysis_area(area_west: float | None = Query(None, ge=-180, le=180),
                   area_east: float | None = Query(None, ge=-180, le=180),
                   area_north: float | None = Query(None, ge=-90, le=90)):
     """Use current map view.
-    
+
     Validate an explicitly selected analysis rectangle for every panel.
 
     This area differs from the map viewport: it limits statistics and records
