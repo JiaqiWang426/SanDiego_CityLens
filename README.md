@@ -44,7 +44,7 @@ The Explorer and Agent share one FastAPI application and PostgreSQL/PostGIS data
 - Git and a modern browser. Node.js is needed only for separate frontend JavaScript tests.
 - Internet access for dependency installation, public map tiles and any enabled external providers.
 
-The database image is `postgis/postgis:17-3.5` in the Compose configuration. Install Python dependencies from the repository's `backend/requirements.txt` and test dependencies from `backend/requirements-agent-test.txt`; do not install arbitrary latest package versions. The repository manifests are the source of truth for exact versions.
+The database image is `postgis/postgis:17-3.5` in the Compose configuration. Install runtime dependencies from `backend/requirements.txt` and test dependencies from `backend/requirements-agent-test.txt`; these specify compatible version ranges. The CI environment uses exact versions from `backend/requirements-ci.txt` for repeatable validation.
 
 ### 1. Clone and install
 

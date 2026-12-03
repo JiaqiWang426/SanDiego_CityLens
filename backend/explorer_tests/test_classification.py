@@ -194,6 +194,17 @@ def test_constraint_rejects_partial_classification(db):
             conn.execute("UPDATE citylens.service_requests SET main_category='Graffiti' WHERE service_request_id='partial_a' AND classification_method IS NULL")
 
 
+def test_constraint_rejects_null_method_with_other_classification_fields(db):
+    admin, _, gid = db
+    with psycopg.connect(admin) as conn:
+        insert(conn, gid, [('partial_method', 'Pothole', '')])
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute("""UPDATE citylens.service_requests
+                SET main_category='Roads & Sidewalks', sub_category='Pothole',
+                    classification_version='fixture-version', classification_method=NULL
+                WHERE service_request_id='partial_method'""")
+
+
 def test_csv_ingestion_classifies_and_reimport_is_stable(db, tmp_path):
     admin, _, _ = db
     fields = sorted(explorer_data.REQUIRED | {'service_name_detail', 'council_district'})

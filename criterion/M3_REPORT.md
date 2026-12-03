@@ -1,6 +1,6 @@
 # San Diego CityLens M3 Report
 
-DSC 200 | December 2, 2026
+DSC 200 | December 3, 2026
 Jiaqi Wang, Harry Qian, Yufei Ma, Wenli Wei
 
 ## What we built
@@ -15,7 +15,7 @@ Map Explorer and classification. A recorded audit compared all 303,225 stored cl
 
 Data infrastructure and geocoding. Original collision reports lack exact ground-truth coordinates, so we audited geographic plausibility using SanGIS road names, address ranges and geometries. The stratified sample contained 160 records, 40 from each geocoding status. Only the 40 matched records had existing coordinates for road-distance checks; five were more than 50 meters from a range-compatible road segment and warranted review. This evidence supports approximate neighborhood-level analysis, not exact collision positions or a population-wide accuracy rate.
 
-Local regression. On December 2, the Agent and Explorer Python suite recorded 651 passed and 67 skipped with all three Chrome browser tests enabled; three Node test files passed. This local development-worktree run covers browser interactions with deterministic fixture data. A passing remote CI run and a database-backed browser replay remain to be attached.
+Validation. The `main` commit `801e03e` passed GitHub Actions run 47061102810 with 718 Agent/Explorer tests, 251 independent verification tests, and all three Node test files. CI included isolated PostGIS and browser fixtures. The browser uses deterministic fixture data; the M2 861/17/5 counts were separately replayed from the real CSV. A database-backed browser replay remains to be recorded. The later reference-boundary and SQL-constraint fixes require CI on their final commit.
 
 # Trade offs limits and completion
 
@@ -37,4 +37,4 @@ The incomplete District 1 snapshot reflects submitted requests rather than all n
 
 ## Why we consider the core implementation complete
 
-The agreed prototype workflow is implemented: deterministic classification, interactive exploration and supported evidence-based analysis operate together. Numerical audits, local regressions and realistic-scale measurements support that scope. Before final submission, we still need a passing CI artifact, a database-backed browser replay, and the inspectable 50-case Agent evaluation. The missed spatial latency target remains a documented limitation. Detailed acceptance criteria, input-validation examples, raw benchmark runs and the development agent-use log are in the repository's criterion and scaling_benchmarks directories.
+The agreed prototype workflow is implemented: deterministic classification, interactive exploration and supported evidence-based analysis operate together. Numerical audits, CI, local regressions and realistic-scale measurements support that scope. The final closeout commit still needs its own CI result; the database-backed browser replay and inspectable 50-case Agent evaluation are outstanding. The missed spatial latency target remains a documented limitation. Detailed acceptance criteria, input-validation examples, raw benchmark runs and the development agent-use log are in the repository's criterion and scaling_benchmarks directories.

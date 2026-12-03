@@ -49,6 +49,10 @@ def distances_m(latitude: float, longitude: float, lats: pd.Series, lngs: pd.Ser
             lngs[mask].to_numpy(dtype=float), lats[mask].to_numpy(dtype=float),
         )
         out[mask] = dist
+        # PROJ can return a tiny nonzero distance for identical coordinates.
+        # Preserve exact-point membership at the documented zero radius.
+        same = mask & (lats == latitude) & (lngs == longitude)
+        out[same] = 0.0
     return out
 
 

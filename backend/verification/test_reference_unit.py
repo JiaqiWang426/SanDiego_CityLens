@@ -48,6 +48,7 @@ def test_geodesic_distances_of_fixture_points():
     lngs = pd.Series([-117.2, -117.19145879, -117.2, -117.2])
     d = geo.distances_m(32.8, -117.2, lats, lngs)
     assert d.round(2).tolist() == pytest.approx([799.0, 800.0, 801.0, 50000.0], abs=0.01)
+    assert geo.distances_m(32.8, -117.2, pd.Series([32.8]), pd.Series([-117.2])).iloc[0] == 0.0
 
 
 def test_radius_membership_tolerance_band():
