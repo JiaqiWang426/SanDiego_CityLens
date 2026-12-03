@@ -42,3 +42,4 @@ jobs:
             .local/dashboard-realdata-*.png
             .local/dashboard-realdata.json
           if-no-files-found: ignore
+          include-hidden-files: true
