@@ -20,5 +20,8 @@ for attempt in $(seq 1 60); do
 done
 export TEST_DATABASE_URL="postgresql://verify:$password@127.0.0.1:54330/citylens_test"
 export PYTHON_DOTENV_DISABLED=1
+# The real-data browser check imports the FastAPI app while pytest runs from
+# backend/verification for its independent reference-module imports.
+export PYTHONPATH="$(pwd)${PYTHONPATH:+:$PYTHONPATH}"
 cd backend/verification
 python -m pytest --run-realdata -q

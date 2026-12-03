@@ -7,10 +7,22 @@ undocumented rule (DST ambiguity, radius boundary band, suffix spelling) are
 reported in results/observations.json rather than asserted.
 """
 import itertools
+import asyncio
+import hashlib
+import json
+import secrets
+import socket
+import sys
+import threading
+import time
+from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 import pandas as pd
 import pytest
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+import uvicorn
 
 import dbtools
 from refimpl import collisions as C
@@ -203,3 +215,125 @@ def test_collision_aggregate_grid(real, period, tz, observe):
     if not uncertain:
         bad |= (obs != exp).any(axis=1)
     assert not bad.any(), "aggregate mismatch:\n" + pd.concat({"expected": exp[bad], "observed": obs[bad]}, axis=1).to_string()
+
+
+def test_m2_dashboard_browser_against_full_csv(real, test_db_url, monkeypatch):
+    """Replay M2 filter clicks through the real API and isolated full-data PostGIS.
+
+    The SQL oracle reads stored source rows directly; no ExplorerStore method,
+    API response, or browser fixture supplies the expected totals.
+    """
+    from playwright.sync_api import sync_playwright
+
+    from backend.main import app
+
+    conn, _, _ = real
+    scenarios = [
+        ("march-parking", "2026-03-01", "2026-03-31", "Parking & Vehicles", None, None, 861),
+        ("january-park-graffiti", "2026-01-01", "2026-01-31", "Graffiti", "Park graffiti", None, 17),
+        ("january-park-graffiti-la-jolla", "2026-01-01", "2026-01-31", "Graffiti", "Park graffiti", "LA JOLLA", 5),
+    ]
+    # Check the source snapshot before driving the UI. The SQL deliberately
+    # avoids the ExplorerStore selection and aggregation implementation.
+    for name, start, end, main, sub, community, expected in scenarios:
+        actual = conn.execute("""SELECT count(*) FROM citylens.service_requests
+            WHERE raw_record->>'council_district' = '1'
+              AND (requested_at AT TIME ZONE 'America/Los_Angeles')::date BETWEEN %s AND %s
+              AND main_category = %s
+              AND (%s::text IS NULL OR sub_category = %s)
+              AND (%s::text IS NULL OR raw_record->>'comm_plan_name' = %s)""",
+            (start, end, main, sub, sub, community, community)).fetchone()[0]
+        assert actual == expected, f"{name}: isolated source snapshot changed ({actual} != {expected})"
+
+    # The app rejects owner credentials. Create a dedicated read-only login in
+    # the disposable *_test database, just as the deployed Explorer requires.
+    conn.execute((dbtools.BACKEND / "sql/setup_agent_reader.sql").read_text(encoding="utf-8"))
+    login = "verify_browser_" + secrets.token_hex(4)
+    secret = secrets.token_hex(24)
+    conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(sql.Identifier(login), sql.Literal(secret)))
+    conn.execute(sql.SQL("GRANT citylens_agent_reader TO {}").format(sql.Identifier(login)))
+    reader_url = make_conninfo(test_db_url, user=login, password=secret)
+    monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
+    monkeypatch.setenv("AGENT_DATABASE_URL", reader_url)
+    monkeypatch.delenv("SESSION_DATABASE_URL", raising=False)
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+
+    def serve():
+        with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop if sys.platform == "win32" else None) as runner:
+            runner.run(server.serve())
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 15
+        while not server.started:
+            assert time.monotonic() < deadline, "Real-data browser server failed to start"
+            time.sleep(0.05)
+        artifact_dir = dbtools.BACKEND.parent / ".local"
+        artifact_dir.mkdir(exist_ok=True)
+        observations = []
+        errors = []
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 1000})
+                page.set_default_timeout(60000)
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.route("https://tile.openstreetmap.org/**", lambda route: route.abort())
+                page.goto(f"http://127.0.0.1:{port}/", wait_until="domcontentloaded")
+                page.locator('#main-category option[value="Parking & Vehicles"]').wait_for(state="attached")
+
+                for name, start, end, main, sub, community, expected in scenarios:
+                    page.locator("#start").fill(start)
+                    page.locator("#end").fill(end)
+                    page.locator("#main-category").select_option(main)
+                    if sub:
+                        page.locator("#sub-category").select_option(sub)
+                    if community:
+                        page.locator("#community").select_option(community)
+                    scope = {"start": start, "end": end, "dataset": "service_requests", "main_category": main}
+                    if sub:
+                        scope["sub_category"] = sub
+                    if community:
+                        scope["community"] = community
+
+                    def is_scoped_summary(response):
+                        parsed = urlsplit(response.url)
+                        params = parse_qs(parsed.query)
+                        return (parsed.path == "/api/v1/explorer/summary" and
+                                all(params.get(key) == [value] for key, value in scope.items()) and
+                                set(params) == set(scope))
+
+                    with page.expect_response(is_scoped_summary) as response_info:
+                        page.locator("#filters").evaluate("form => form.requestSubmit()")
+                    response = response_info.value
+                    assert response.status == 200, f"{name}: summary HTTP {response.status}"
+                    assert response.json()["total"] == expected, name
+                    page.locator("#metric-total").filter(has_text=str(expected)).wait_for()
+                    assert page.locator("#metric-total").inner_text() == str(expected), name
+                    page.locator("#records-count").filter(has_text=f"{expected} records").wait_for()
+                    page.locator('#card-records[data-state="ready"]').wait_for()
+                    assert page.locator("#records-count").inner_text() == f"{expected} records", name
+                    for card in ("trend", "distribution", "heatmap", "community"):
+                        page.locator(f'#card-{card}[data-state="ready"]').wait_for()
+                    if community:
+                        # Community comparison intentionally omits the selected
+                        # community filter, keeping other areas comparable.
+                        assert page.locator("#community-compare .category-row").count() > 1
+                    page.screenshot(path=str(artifact_dir / f"dashboard-realdata-{name}.png"), full_page=True)
+                    observations.append({"case": name, "scope": scope, "sql_total": expected,
+                                         "api_total": response.json()["total"], "browser_total": expected})
+                assert not errors, errors
+            finally:
+                browser.close()
+        with GID_CSV.open("rb") as stream:
+            source_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+        (artifact_dir / "dashboard-realdata.json").write_text(json.dumps({
+            "source_csv_sha256": source_sha256, "cases": observations}, indent=2) + "\n", encoding="utf-8")
+    finally:
+        server.should_exit = True
+        thread.join(timeout=15)

@@ -39,4 +39,6 @@ jobs:
           name: m3-validation-${{ github.sha }}
           path: |
             .local/dashboard-fixture.png
+            .local/dashboard-realdata-*.png
+            .local/dashboard-realdata.json
           if-no-files-found: ignore
