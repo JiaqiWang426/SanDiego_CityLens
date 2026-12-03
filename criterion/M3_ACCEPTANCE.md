@@ -28,7 +28,7 @@ API paths below use `/api/v1/explorer`. Pin the source snapshot before asserting
 | T07 | Only `area_west=-117.3`; separately west=-117.1, east=-117.2, south=32.8, north=32.9 | GET `/summary`: HTTP 422; missing or inverted bounds must not be inferred or silently corrected. |
 | T08 | `dataset=traffic_collisions`, `main_category=Graffiti` | HTTP 422: service-request hierarchy filters do not apply to collisions. |
 | T09 | Fixed mocked tool results A=7, B=11 | A/B output contains 7, 11 and B−A=4 with evidence references. These are fixture values, not observed incident counts or proof of live language interpretation. |
-| T10 | Source maximum date October 26, 2026; inspect November/December | Months beyond the observed source end are unavailable, not zero incident observations. October is a partial month. |
+| T10 | Source maximum date October 26, 2026; inspect November/December | Months beyond the observed source end are unavailable, not zero incident observations. October is a partial month. The full-data browser test checks that both future-month buttons are disabled and the chart explains why. |
 
 ## Specification changes and evidence boundaries
 

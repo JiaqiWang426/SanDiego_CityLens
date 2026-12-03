@@ -320,11 +320,22 @@ def test_m2_dashboard_browser_against_full_csv(real, test_db_url, monkeypatch):
                     assert page.locator("#records-count").inner_text() == f"{expected} records", name
                     for card in ("trend", "distribution", "heatmap", "community"):
                         page.locator(f'#card-{card}[data-state="ready"]').wait_for()
+                    if name == "march-parking":
+                        months = page.locator("#month-chart .month-column")
+                        assert months.count() == 12
+                        assert months.nth(10).is_disabled() and months.nth(11).is_disabled()
+                        assert "Grey months are beyond the source data" in page.locator("#card-trend .chart-subtitle").inner_text()
+                        assert "All planning areas under the other filters" in page.locator("#card-community .chart-subtitle").inner_text()
                     if community:
                         # Community comparison intentionally omits the selected
                         # community filter, keeping other areas comparable.
                         assert page.locator("#community-compare .category-row").count() > 1
                     page.screenshot(path=str(artifact_dir / f"dashboard-realdata-{name}.png"), full_page=True)
+                    # The Explorer has its own scroll container. Archive the
+                    # visible KPI as well as the filter state above it.
+                    page.locator("#dashboard").evaluate("el => el.scrollIntoView({block: 'start'})")
+                    page.locator("#metric-total").scroll_into_view_if_needed()
+                    page.screenshot(path=str(artifact_dir / f"dashboard-realdata-{name}-total.png"), full_page=True)
                     observations.append({"case": name, "scope": scope, "sql_total": expected,
                                          "api_total": response.json()["total"], "browser_total": expected})
                 assert not errors, errors

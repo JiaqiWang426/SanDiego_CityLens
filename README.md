@@ -190,7 +190,7 @@ The isolated test fixture uses a separate temporary database (port 54331), not t
 | District 1 / 2026 Explorer snapshot | 31,667 records |
 | Historical collision geocoding coverage | 68,068 / 78,494 (86.72%) |
 
-These are documented development results, not a claim that every final-commit CI check passed. Mock-model test success is not live LLM accuracy; geocoding coverage is not positional accuracy. See the evaluation documents for scope and remaining checks.
+These are documented development results. The later [main validation run](https://github.com/JiaqiWang426/SanDiego_CityLens/actions/runs/47165693039) passed 719 Agent/Explorer tests, 252 independent verification tests and three Node test files, including the full-data browser replay. Mock-model test success is not live LLM accuracy; geocoding coverage is not positional accuracy. See the evaluation documents for scope and remaining checks.
 
 ## M3 submission documentation
 
@@ -210,9 +210,11 @@ Additional technical references: [Explorer integration](docs/EXPLORER_INTEGRATIO
 ```text
 SanDiego_CityLens/
 ├── README.md
-├── AGENT_USE_LOG.md
 ├── .env.example
-├── docs/                      # M3 validation and technical reports
+├── criterion/                 # M3 validation, report text, agent-use log
+├── output/word/              # Two-page M3 report
+├── scaling_benchmarks/       # Measurements and raw benchmark results
+├── docs/                      # Technical reports
 ├── backend/
 │   ├── main.py                 # FastAPI entry point
 │   ├── db.py                   # Initialization and ingestion
