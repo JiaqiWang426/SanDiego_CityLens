@@ -12,7 +12,8 @@ Additionally, the December 3 `main` commit `aefaddb` also passed [GitHub Actions
 
 ### Acceptance criteria priorities
 
-We prioritized our verification based on M2 requirements: P0 focuses on data correctness and integrity (FR-01, NFR-01, NFR-02), while P1 focuses on interaction and maintainability (FR-02, FR-03, NFR-03). According to midterm report feedbacks, the exact inputs, expected outputs, and error rules are  in [M3_ACCEPTANCE.md](M3_ACCEPTANCE.md) 要不要直接合并两个文件？
+We prioritized our verification based on M2 requirements: P0 focuses on data correctness and integrity (FR-01, NFR-01, NFR-02), while P1 focuses on interaction and maintainability (FR-02, FR-03, NFR-03). According to midterm report feedbacks, the exact inputs, expected outputs, and error rules are  in [M3_ACCEPTANCE.md](M3_ACCEPTANCE.md) 
+## 要不要直接合并两个文件？
 
 
 ## 2. Summary of Acceptance Criteria
