@@ -1,6 +1,6 @@
-# M3 acceptance criteria and concrete checks
+# M3 acceptance criteria and checks
 
-This supplement retains the six requirements selected in M2 and incorporates the TA feedback. P0 protects correctness and source integrity; P1 completes the required workflow and maintainability. Both are required, and priority specifies verification order rather than optional scope. Acceptance targets below are not claims that every check has passed.
+This supplement retains the 6 requirements selected in M2 and incorporates the TA feedback. P0 protects correctness and source integrity; P1 completes the required workflow and maintainability. Both are required, and priority specifies verification order rather than optional scope. Acceptance targets below are not claims that every check has passed.
 
 ## Requirement traceability
 
