@@ -1,19 +1,16 @@
-**For graders:** Please refer to the [`criterion/`](./criterion/) directory for M3 rubric-aligned documentation and supporting evidence, including specification validation, testing, scalability benchmarks, and the AI agent-use log.
+**For graders:** to meet the M3 rubric, please see [M3 submission documentation](README.md#m3-submission-documentation)
 
 # San Diego CityLens
 
-**An evidence-grounded neighborhood intelligence platform for rental decisions.**
+**An neighborhood intelligence platform for rental decisions.**
 
-CityLens helps prospective renters and residents explore public service requests and historical traffic collisions near candidate homes in San Diego. It combines an interactive District 1 Service Request Explorer with a natural-language AI Agent. Instead of inventing neighborhood scores, the system retrieves public records, computes statistics through PostgreSQL/PostGIS, and exposes evidence and limitations.
+CityLens helps prospective renters and residents explore public service requests and historical traffic collisions near candidate homes in San Diego. It combines an interactive District 1 Service Request Explorer dashboard with a natural-language AI Agent. The system retrieves public records, computes statistics through PostgreSQL/PostGIS.
 
 ## Features
 
-- Interactive map with viewport-based loading, clustering, category and date filters, and paginated records.
-- Analytical dashboard with summary metrics, monthly trends, category distributions, heatmaps and community comparisons.
-- Hierarchical service-request classification: 9 main categories and 66 subcategories.
-- Natural-language location investigations and two-location comparisons with explicit geographic and temporal scope.
-- Address confirmation, Census/SanGIS geocoding and optional Google Places discovery.
-- Evidence inspection, reproducible SQL-backed calculations, and optional persistent conversation history.
+- **Interactive Explorer:** Map with viewport loading and clustering, plus a dashboard with summary metrics, trends, heatmaps, and community comparisons.
+- **AI Agent:** Natural-language investigations and two-location comparisons with strict geographic/temporal scope, backed by reproducible SQL evidence.
+- **Data Infrastructure:** 9-category, 66-subcategory hierarchical classification, Census/SanGIS geocoding with address confirmation, and optional conversation history.
 
 The current implementation focuses on service requests and traffic collisions. Transit, development approvals and broader amenity analysis remain future extensions.
 
@@ -194,14 +191,14 @@ These are documented development results. The later [main validation run](https:
 
 ## M3 submission documentation
 
-| Evaluation criterion | Evidence |
+| Evaluation criterion | Files |
 | --- | --- |
-| Specification compliance (8 points) | [Specification Validation](criterion/SPEC_VALIDATION.md) |
-| Tests and validation (8 points) | [Testing and Validation](criterion/TESTING.md) |
-| Scaling (5 points) | [Scaling and Performance](criterion/SCALING.md) |
-| Code and repository (4 points) | This README, pinned [CI requirements](backend/requirements-ci.txt), setup instructions and modular source code |
-| Report (3 points) | [Two-page final report](output/word/CityLens_M3_Report.docx) and [editable text](criterion/M3_REPORT.md) |
-| Agent-use log (2 points) | [Agent-Use Log](criterion/AGENT_USE_LOG.md) |
+| Specification compliance | [SPEC_VALIDATION.md](criterion/SPEC_VALIDATION.md) |
+| Tests and validation | [TESTING.md](criterion/TESTING.md) |
+| Scaling| [SCALING.md](criterion/SCALING.md) |
+| Code and repository | This README, pinned [CI requirements](backend/requirements-ci.txt), setup instructions and modular source code |
+| Report | [M3_REPORT.md](criterion/M3_REPORT.md) |
+| Agent-use log | [AGENT_USE_LOG.md](criterion/AGENT_USE_LOG.md) |
 
 Additional technical references: [Explorer integration](docs/EXPLORER_INTEGRATION_REPORT.md), [Agent implementation](backend/AGENT.md), [Agent evaluation](backend/EVALUATION.md), [backend setup](backend/README.md).
 

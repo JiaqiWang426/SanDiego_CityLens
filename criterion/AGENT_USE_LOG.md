@@ -1,7 +1,6 @@
 # Agent-Use Log
 
-**Project:** San Diego CityLens  
-**Milestone:** M3 — Final Repository and Report
+**San Diego CityLens | DSC 200 | M3 criterion 6**
 
 ## 1. Tools and purposes
 
