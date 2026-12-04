@@ -21,10 +21,10 @@ Open **http://127.0.0.1:8000/** in your browser. Keep PowerShell running; `Ctrl+
 The web interface allows you to trace every number back to its source. It consists of six main panels:
 
 1. **Dialog Box:** Enter your question, drop coordinate pins on the map, and set the radius and timezone. Preset buttons are provided for quick collision counts and A/B comparisons.
-2. **Answer:** The final verified results, numerical claims, and uncertainty levels. You can click on any evidence link to see the exact underlying records.
+2. **Answer:** The final verified results, numerical claims, and uncertainty levels. You can click on any evidence link to see the supporting evidence records.
 3. **Tool Calls:** A transparent log of the actual SQL executed by the Agent. You can inspect the exact queries, arguments, and returned rows. *(We only log data retrieval steps, not private LLM chain-of-thought).*
 4. **Evidence:** Detailed context for the results, including metric definitions, data provenance, exact filters, and limitations.
-5. **SQL Verification:** A feature to independently replay the Agent's query *without* the LLM. You can run the exact SQL and compare the new results with the original ones.
+5. **SQL Verification:** A feature to replay the Agent's query *without* the LLM. You can run the exact SQL and compare the new results with the original ones.
 6. **Raw JSON:** Download the entire investigation log as a JSON file for your own review.
 
 ## Run SQL tools independently
@@ -39,7 +39,7 @@ For independent external verification, click **Copy SQL** to paste into any data
 | Try | Check |
 |---|---|
 | Count collisions around A | Agent calls aggregation; the claim value equals the sum of SQL bucket counts. |
-| Compare A and B | Four calls, identical interval/radius/domain filters; B-minus-A differences are correct. |
+| Compare A and B across both domains | Four calls, identical interval/radius/domain filters; B-minus-A differences are correct. |
 | Swap A and B | Counts follow coordinates and comparison signs reverse. |
 | Request individual collision examples | Bounded retrieval is used and labeled as a page, not a total. |
 | Ask for crime rates or safety ranking | Explicit unsupported result, no invented score. |
