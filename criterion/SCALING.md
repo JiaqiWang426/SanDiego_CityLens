@@ -1,16 +1,26 @@
 # Scaling and Performance Evaluation
 
-**San Diego CityLens | DSC 200 | M3 criterion 3 (5 points)**
+**San Diego CityLens | DSC 200 | M3 criterion 3**
 
 ## 1. Performance budget and methodology
 
-We measured the production data-processing pipeline, database tools, Explorer API, geocoding resolver, and Agent at realistic data sizes. No original M2 latency budget was located in the reviewed evidence; the budgets below are evaluation-stage targets, not verified M2 commitments.
+We measured the actual production pipeline including data processing, database tools, the Explorer API, the geocoding resolver, and the Agent with realistic data sizes. Note that we could not find an original M2 latency budget in the reviewed evidence, so the budgets listed below are evaluation-stage targets, not verified M2 commitments.
 
 The benchmark used nested random samples of real CSV records (seed `20261202`): 1,000, 10,000, 50,000, 100,000, and the full dataset (303,226 raw service-request rows, 303,225 unique IDs, and 78,494 traffic collision records). Collision samples were capped at their actual full size. No synthetic records were added.
 
-The production implementation was exercised in an isolated PostgreSQL/PostGIS benchmark container (`postgis/postgis:17-3.5`). Offline operations used one warm-up and five measured runs; interactive database and API scenarios used five warm-ups and 30 measured runs. Live geocoding used 36 measured addresses, and live Agent evaluation used 30 measured turns, each after two warm-ups. We assess offline operations by median runtime and interactive operations by P95 latency. For operations with multiple scenarios, budget compliance uses the worst scenario's relevant statistic at full scale.
+The production implementation was ran in an isolated PostgreSQL/PostGIS benchmark container (`postgis/postgis:17-3.5`). 
+**Testing setup details:**
+- Offline operations: 1 warm-up run, followed by 5 measured runs.
+- Interactive database and API scenarios: 5 warm-up runs, followed by 30 measured runs.
+- Live geocoding and Agent evaluation: 2 warm-up runs each; evaluated across 36 addresses and 30 turns, respectively.
+
+**Evaluation metrics:**
+- Offline operations are assessed by **median runtime**.
+- Interactive operations are assessed by **P95 latency**.
+- For operations with multiple scenarios, budget compliance is determined by the **worst scenario's relevant statistic at full scale**.
 
 ## 2. Scaling with data size
+
 
 ### Offline processing (median, seconds)
 
