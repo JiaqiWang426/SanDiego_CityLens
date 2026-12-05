@@ -5,6 +5,8 @@
 **An neighborhood intelligence platform for rental decisions.**
 
 CityLens helps prospective renters and residents explore public service requests and historical traffic collisions near candidate homes in San Diego. It combines an interactive District 1 Service Request Explorer dashboard with a natural-language AI Agent. The system retrieves public records, computes statistics through PostgreSQL/PostGIS.
+<img width="1106" height="566" alt="image" src="https://github.com/user-attachments/assets/55366892-8630-4ce9-8ac9-cf0ebd3383c2" />
+
 
 ## Features
 
